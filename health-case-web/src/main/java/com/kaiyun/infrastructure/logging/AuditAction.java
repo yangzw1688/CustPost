@@ -17,6 +17,8 @@ public enum AuditAction {
     ADMIN_REVOKE("PERMISSION", "管理员与权限", "撤销管理员"),
     POLICY_IMPORT("POLICY", "保单管理", "导入保单"),
     POLICY_EXPORT("POLICY", "保单管理", "导出保单"),
+    POLICY_CHANGE_SUBMIT("POLICY", "保单管理", "提交保单变更"),
+    POLICY_CHANGE_REVIEW("POLICY", "保单管理", "审核保单变更"),
     CASE_PROGRESS("CASES", "案件管理", "更新案件处理进度"),
     CASE_REVIEW("CASES", "案件管理", "审核报案"),
     CASE_PUSH("CASES", "案件管理", "提交赔案推送"),

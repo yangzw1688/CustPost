@@ -1,25 +1,23 @@
 package com.kaiyun.modules.user.dto;
 
 import com.kaiyun.common.exception.BusinessException;
+import com.kaiyun.common.pagination.AdminPageQuery;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
 
 @Data
-public class UserQuery {
-    private int page = 1;
-    private int size = 10;
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public class UserQuery extends AdminPageQuery {
     private String phone = "";
     private String source = "";
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate from;
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate to;
-
-    public int getSize() { return Math.max(1, Math.min(size, 100)); }
-    public int pageWithin(long total) {
-        return (int) Math.max(1, Math.min(page, (total + getSize() - 1) / getSize()));
-    }
 
     public void validate() {
         phone = phone == null ? "" : phone.trim();

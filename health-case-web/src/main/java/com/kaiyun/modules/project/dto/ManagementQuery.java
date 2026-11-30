@@ -1,17 +1,19 @@
 package com.kaiyun.modules.project.dto;
 
 import com.kaiyun.common.exception.BusinessException;
+import com.kaiyun.common.pagination.AdminPageQuery;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
-public class ManagementQuery {
-    private int page = 1;
-    private int size = 10;
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public class ManagementQuery extends AdminPageQuery {
     private String keyword = "";
     private String status = "";
     private Long insurerId;
-    public int getSize() { return Math.max(1, Math.min(size, 100)); }
-    public int pageWithin(long total) { return (int) Math.max(1, Math.min(page, (total + getSize() - 1) / getSize())); }
+
     public void validate() {
         keyword = keyword == null ? "" : keyword.trim();
         status = status == null ? "" : status.trim();

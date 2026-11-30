@@ -79,6 +79,8 @@ npm.cmd run serve
 
 在任一项目目录运行 `npm.cmd run build`，会生成该项目的 `dist`。单独部署静态文件时，用户端挂载在 `/`，管理端挂载在 `/admin/`，各自的页面路由回退到对应的 `index.html`。两端把 `/api` 和 `/upload` 转发到 Java 后端，开发时可用 `VUE_APP_API_TARGET` 配置后端地址，默认为 `http://localhost:8099`。
 
+用户端个人信息页的在线客服链接在构建时读取 `VUE_APP_CUSTOMER_SUPPORT_URL`。可将实际 HTTPS 地址写入 Git 忽略的 `health-case-front/.env.local`，也可在构建环境中设置该变量。
+
 ## 合包部署
 
 构建需要 JDK 8、Maven、Node.js 和 npm（已在 Node.js 22 下验证）。在本目录执行：
@@ -114,6 +116,10 @@ Maven 会依次构建两个 Vue 应用，再将页面、后端和运行依赖一
 详细配置见 [health-case-web/CONFIGURATION.md](health-case-web/CONFIGURATION.md)，病例提交见 [health-case-web/CASE_SUBMISSION.md](health-case-web/CASE_SUBMISSION.md)。
 
 管理端案件和保单列表按查询条件由数据库分页。保单管理提供查询、详情和 Excel 导入，保单操作记录可单独查看。
+
+「保单维护」可提交保险产品、保费、保单状态和保险期间的变更。拥有「提交保单变更」权限的管理员可以提交并查看自己的申请，拥有「审核保单变更」权限的管理员可以核对、通过或驳回申请。通过时更新保单并写入操作记录。顶部待办按账号权限显示待审核赔案和保单变更。
+
+后端启动时默认创建保单变更表。若应用账号没有建表权限，可由数据库管理员执行 `health-case-web/src/main/resources/db/policy/policy_change_request.sql`，再设置 `app.policy.initialize-schema=false`。
 
 ### 用户端页面管理
 
@@ -249,7 +255,7 @@ ALTER TABLE case_push_task DROP PRIMARY KEY, ADD PRIMARY KEY (task_id);
 
 ### 保单导入与导出
 
-保单导入与导出需要管理员权限，由超级管理员在「平台管理 → 权限管理」分配。
+保单导入和导出由超级管理员在「平台管理 → 权限管理」分别授权。
 
 管理端打开「保单管理 → 保单导入与导出」，点击「导入 Excel」。上传 `.xls` 或 `.xlsx` 后，选择工作表与表头行，再将 Excel 列映射到保单字段。保单号、保险产品和保单状态必填，投保人、被保人、证件信息、保费和保障日期按需映射。保单号和证件号须为文本单元格。文件上限为 5 MB，每次最多 1000 行。
 
@@ -263,7 +269,9 @@ ALTER TABLE case_push_task DROP PRIMARY KEY, ADD PRIMARY KEY (task_id);
 
 新数据库首次部署时，可临时设置 `ADMIN_INITIAL_PASSWORD`（8 至 128 个字符）并启动一次。服务会为尚未存在的超级管理员创建记录，已有密码继续以数据库为准。初始化成功后移除该环境变量。
 
-在「平台管理 → 权限管理」编辑账号，可分别开启数据统计、案件管理、保单管理、项目管理、平台管理和用户中心。关闭的模块会从菜单隐藏，直接访问也会被拦截。保单导入导出和界面图片管理仍需对应的专项开关。超级管理员拥有全部模块权限。升级时自动为权限表补列，已有专项授权继续有效，其余模块等待超级管理员分配。
+在「平台管理 → 权限管理」编辑账号，先开启业务模块，再选择要授权的具体功能。子权限可分别控制案件查询、领款人审核、赔付确认、保单导入和导出、页面编辑和发布等操作。关闭模块会清除该模块及依赖它的授权。关联数据和发布等功能会提示所需的前置权限。超级管理员拥有全部功能权限并负责分配权限。
+
+旧账号会继承原有模块和专项授权。新建普通管理员时按需选择功能。升级时后端自动为 `admin_permission` 新增 `feature_permissions` 列。关闭自动建表的既有环境需在升级前执行 `ALTER TABLE admin_permission ADD COLUMN feature_permissions TEXT;`。
 
 用户端服务记录按登录手机号查询，匹配病例提交时填写的联系电话。管理端的全量案件及详情查询需要案件管理权限。
 
@@ -271,4 +279,4 @@ ALTER TABLE case_push_task DROP PRIMARY KEY, ADD PRIMARY KEY (task_id);
 
 旧的保单和界面图片手机号白名单已由权限页取代。如有需要，请在权限页为原有人员重新授权。固定验证码登录适用于本地测试环境。
 
-自动化测试源码、测试夹具和测试专用依赖已按要求移除。领款人审核、赔案推送和保单操作记录汇总页面已清除演示数据；这些页面尚无对应业务接口，暂时显示空列表，操作不会伪造成功结果。固定验证码登录继续按既定要求保留。
+领款人审核、赔案推送和保单操作记录页面读取对应的业务接口。固定验证码登录可通过本地配置启用。

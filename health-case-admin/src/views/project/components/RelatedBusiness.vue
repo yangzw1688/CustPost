@@ -26,37 +26,31 @@
   </section>
 </template>
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import request, { errorMessage } from '@/utils/request'
+import request from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
+import { policyStatusInfo } from '@/utils/format'
 import { notifyFailure } from '../utils/management'
 const props = defineProps({ id: { type: Number, required: true }, resource: { type: String, required: true }, assignable: Boolean })
 const emit = defineEmits(['changed'])
 const router = useRouter()
-const rows = ref([]), page = ref(1), total = ref(0), loading = ref(false), error = ref('')
-const assignVisible = ref(false), keyword = ref(''), availableRows = ref([]), availablePage = ref(1), availableTotal = ref(0), selection = ref([]), assignError = ref(''), availableLoading = ref(false), saving = ref(false)
+const assignVisible = ref(false), keyword = ref(''), selection = ref([]), saving = ref(false)
 const assignRevision = ref(0)
-let controller, availableController
 const endpoint = () => '/api/' + (props.resource === 'push-records' ? 'insurers/' : 'projects/') + props.id + '/' + props.resource
-const statuses = { ACTIVE: '生效中', PENDING: '待处理 / 待生效', PROCESSING: '处理中', COMPLETED: '已完成', EXPIRED: '已失效', CANCELLED: '已取消', QUEUED: '排队中', RUNNING: '推送中', RETRY_WAIT: '等待重试', SUCCEEDED: '推送成功', FAILED: '推送失败' }
-const statusText = value => value === 'PENDING' ? (props.resource === 'policies' ? '待生效' : '待处理') : statuses[value] || value || '—'
-async function load() {
-  controller?.abort(); const current = new AbortController(); controller = current; loading.value = true; error.value = ''
-  try { const { data } = await request.get(endpoint(), { params: { page: page.value, size: 10 }, signal: current.signal }); if (!current.signal.aborted) { rows.value = data.data.rows; total.value = data.data.total; page.value = data.data.page } }
-  catch (failure) { if (!current.signal.aborted) { rows.value = []; total.value = 0; error.value = errorMessage(failure) } }
-  finally { if (controller === current) loading.value = false }
-}
+const { rows, page, total, loading, error, load } = usePagedList((page, signal) =>
+  request.get(endpoint(), { params: { page, size: 10 }, signal }))
+const { rows: availableRows, page: availablePage, total: availableTotal, loading: availableLoading,
+  error: assignError, load: loadAvailable, clear: clearAvailable } = usePagedList((page, signal) =>
+  request.get(endpoint(), { params: { available: true, keyword: keyword.value, page, size: 10 }, signal }),
+  { clearOnError: false })
+const statuses = { PENDING: '待处理', PROCESSING: '处理中', COMPLETED: '已完成', CANCELLED: '已取消', QUEUED: '排队中', RUNNING: '推送中', RETRY_WAIT: '等待重试', SUCCEEDED: '推送成功', FAILED: '推送失败' }
+const statusText = value => props.resource === 'policies' ? policyStatusInfo(value).label : statuses[value] || value || '—'
 function changePage(value) { if (page.value !== value) { page.value = value; load() } }
 function openBusiness(row) { router.push({ name: props.resource === 'policies' ? 'PolicyDetail' : 'CaseDetail', params: { id: row.caseId || row.id } }) }
-function openAssign() { assignRevision.value++; selection.value = []; availableRows.value = []; keyword.value = ''; availablePage.value = 1; assignVisible.value = true; loadAvailable() }
+function openAssign() { assignRevision.value++; selection.value = []; clearAvailable(); keyword.value = ''; availablePage.value = 1; assignVisible.value = true; loadAvailable() }
 function searchAvailable() { availablePage.value = 1; loadAvailable() }
-async function loadAvailable() {
-  availableController?.abort(); const current = new AbortController(); availableController = current; availableLoading.value = true; assignError.value = ''
-  try { const { data } = await request.get(endpoint(), { params: { available: true, keyword: keyword.value, page: availablePage.value, size: 10 }, signal: current.signal }); if (!current.signal.aborted) { availableRows.value = data.data.rows; availableTotal.value = data.data.total; availablePage.value = data.data.page } }
-  catch (failure) { if (!current.signal.aborted) assignError.value = errorMessage(failure) }
-  finally { if (availableController === current) availableLoading.value = false }
-}
 async function assign() {
   if (saving.value) return
   saving.value = true
@@ -64,6 +58,5 @@ async function assign() {
   catch (failure) { notifyFailure(failure) } finally { saving.value = false }
 }
 watch(() => [props.id, props.resource], () => { page.value = 1; load() }, { immediate: true })
-onBeforeUnmount(() => { controller?.abort(); availableController?.abort() })
 </script>
 <style scoped>.tools { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px; }.tools .el-input{max-width:300px}.pagination{margin-top:18px;justify-content:flex-end;overflow-x:auto}.note{font-size:13px;color:#7a8799;line-height:1.8}</style>

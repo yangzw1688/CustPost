@@ -24,8 +24,8 @@
                   <el-button v-if="!editingPage" :disabled="busy" @click="editingPage = true">编辑页面</el-button>
                   <el-button v-else :disabled="busy" @click="cancelEditing">取消编辑</el-button>
                   <el-button :disabled="busy || !editingPage || !dirty" :loading="saving" @click="saveDraft">保存</el-button>
-                  <el-button type="primary" :disabled="busy || dirty || detail.version === detail.publishedVersion" :loading="publishing" @click="publish">发布</el-button>
-                  <el-dropdown v-if="selected !== 'home'" :disabled="busy" @command="pageAction">
+                  <el-button v-if="canAccess('UI_PUBLISH')" type="primary" :disabled="busy || dirty || detail.version === detail.publishedVersion" :loading="publishing" @click="publish">发布</el-button>
+                  <el-dropdown v-if="selected !== 'home' && canAccess('UI_PUBLISH')" :disabled="busy" @command="pageAction">
                     <el-button :disabled="busy">更多操作</el-button>
                     <template #dropdown><el-dropdown-menu><el-dropdown-item v-if="detail.publishedVersion" command="unpublish">下线页面</el-dropdown-item><el-dropdown-item command="delete">删除页面</el-dropdown-item></el-dropdown-menu></template>
                   </el-dropdown>
@@ -120,7 +120,7 @@
                     </template>
                     <template v-if="block.type === 'image'">
                       <el-form-item label="选择图片"><el-select v-model="block.imageId" filterable placeholder="选择页面素材"><el-option v-for="image in assets.filter(item => item.enabled && item.imageUrl)" :key="image.id" :label="image.title" :value="image.id" /></el-select></el-form-item>
-                      <el-form-item label="上传图片"><div><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="busy || !editingPage" aria-label="上传页面图片" @change="uploadImage($event, block)" /><p class="field-hint">支持 JPG、PNG、GIF、WebP，单张不超过 10MB。</p></div></el-form-item>
+                      <el-form-item v-if="canAccess('UI_ASSETS')" label="上传图片"><div><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="busy || !editingPage" aria-label="上传页面图片" @change="uploadImage($event, block)" /><p class="field-hint">支持 JPG、PNG、GIF、WebP，单张不超过 10MB。</p></div></el-form-item>
                       <el-form-item v-if="assetUrls[String(block.imageId)]" label="当前图片"><el-image :src="assetUrls[String(block.imageId)]" class="asset-preview" fit="contain" /></el-form-item>
                     </template>
                     <el-form-item v-if="['image', 'button'].includes(block.type)" label="跳转地址">
@@ -143,8 +143,8 @@
           </aside>
         </div>
       </el-tab-pane>
-      <el-tab-pane label="首页轮播" name="banners" lazy><UiImages @changed="loadAssets" /></el-tab-pane>
-      <el-tab-pane label="页面素材" name="images" lazy><UiImages slot-name="page_image" @changed="loadAssets" /></el-tab-pane>
+      <el-tab-pane label="首页轮播" name="banners" lazy><UiImages :source="bannerList" /></el-tab-pane>
+      <el-tab-pane label="页面素材" name="images" lazy><UiImages slot-name="page_image" :source="imageList" /></el-tab-pane>
     </el-tabs>
     <el-dialog v-model="creating" title="新增用户端页面" width="480px" :close-on-click-modal="!busy">
       <el-form label-width="88px" :disabled="busy" @submit.prevent="createPage">
@@ -163,6 +163,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Money, Document, Tickets, Search, Service, FirstAidKit, House, User } from '@element-plus/icons-vue'
 import request, { errorMessage } from '@/utils/request'
 import UiImages from './UiImages.vue'
+import { canAccess } from '@/utils/permissions'
+import { useUiAssetList } from './useUiAssetList'
 
 const pages = ref([])
 const selected = ref('home')
@@ -178,8 +180,10 @@ const uploading = ref(false)
 const error = ref('')
 const activeTab = ref('pages')
 const activeBlock = ref('')
-const assets = ref([])
-const banners = ref([])
+const imageList = useUiAssetList('page_image', '/api/ui/page-assets')
+const bannerList = useUiAssetList('home_banner', '/api/ui/page-assets')
+const assets = imageList.items
+const banners = computed(() => bannerList.items.value.filter(item => item.enabled))
 const creating = ref(false)
 const newPage = reactive({ slug: '', title: '' })
 const previewing = ref(true)
@@ -260,15 +264,11 @@ async function listPages() {
   const { data } = await request.get('/api/ui/pages')
   if (!disposed) pages.value = data.data
 }
-async function loadAssets() {
-  const results = await Promise.allSettled([
-    request.get('/api/ui/manage', { params: { slot: 'page_image' } }),
-    request.get('/api/ui/manage', { params: { slot: 'home_banner' } })
-  ])
-  if (disposed) return
-  if (results[0].status === 'fulfilled') assets.value = results[0].value.data.data
-  if (results[1].status === 'fulfilled') banners.value = results[1].value.data.data.filter(item => item.enabled)
-  for (const result of results) if (result.status === 'rejected') ElMessage.error(errorMessage(result.reason))
+async function loadAssets(lists = [imageList, bannerList]) {
+  await Promise.all(lists.map(async list => {
+    const loaded = await list.load()
+    if (!loaded && !disposed && list.error.value) ElMessage.error(list.error.value)
+  }))
 }
 async function refreshPreview() {
   if (refreshingPreview.value || !document.value) return
@@ -422,7 +422,7 @@ async function uploadImage(event, block) {
     const { data } = await request.post('/api/ui/save', form, { timeout: 120000 })
     if (disposed) return
     block.imageId = data.data
-    await loadAssets()
+    await loadAssets([imageList])
     ElMessage.success('图片已上传，请保存并发布页面')
   } catch (err) { if (!disposed) ElMessage.error(errorMessage(err)) }
   finally { if (!disposed) uploading.value = false }
@@ -444,7 +444,12 @@ watch([document, banners, assetUrls, previewNotice], () => {
 onBeforeRouteLeave(() => busy.value ? false : discardChanges())
 onMounted(async () => {
   window.addEventListener('message', previewReady)
-  try { await listPages(); if (!disposed) await loadPage('home'); await loadAssets() }
+  try {
+    await listPages()
+    if (disposed) return
+    await loadPage('home')
+    if (!disposed) await loadAssets()
+  }
   catch (err) { if (!disposed) error.value = errorMessage(err) }
 })
 onBeforeUnmount(() => {

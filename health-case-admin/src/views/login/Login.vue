@@ -74,6 +74,17 @@ h1 {
   font-size: 22px;
   line-height: 1.5;
 }
+.login-box :deep(.el-input__inner:is(:autofill, :-webkit-autofill)) {
+  --login-autofill-bg: var(--el-input-bg-color);
+  --login-autofill-text: var(--el-input-text-color);
+  box-shadow: inset 0 0 0 100px var(--login-autofill-bg);
+  -webkit-text-fill-color: var(--login-autofill-text);
+  caret-color: var(--login-autofill-text);
+}
+.login-box :deep(.el-input__inner:disabled:is(:autofill, :-webkit-autofill)) {
+  --login-autofill-bg: var(--el-disabled-bg-color);
+  --login-autofill-text: var(--el-disabled-text-color);
+}
 .error {
   color: var(--el-color-danger);
   font-size: 13px;

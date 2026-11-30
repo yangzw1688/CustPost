@@ -9,6 +9,4 @@ public interface UiMapper extends BaseMapper<Ui> {
     @Select("SELECT * FROM ui WHERE id = #{id} FOR UPDATE")
     Ui selectForUpdate(@Param("id") Long id);
 
-    @Select("SELECT * FROM ui WHERE asset_key = 'home-health' FOR UPDATE")
-    Ui selectDefaultForUpdate();
 }

@@ -1,6 +1,6 @@
 <template>
   <div class="project-page">
-    <header class="header"><div><h2>{{ id ? '项目详情' : '新增项目' }}</h2><p>维护项目资料、状态与业务归属</p></div><div><el-button :disabled="saving" @click="router.push('/project/list')">返回项目列表</el-button><el-button v-if="id && loaded && !editing" type="primary" @click="editing = true">编辑项目</el-button><el-button v-if="editing && id" :disabled="saving" @click="cancel">取消修改</el-button><el-button v-if="editing" type="primary" :loading="saving" @click="save">保存项目</el-button></div></header>
+    <header class="header"><div><h2>{{ id ? '项目详情' : '新增项目' }}</h2><p>维护项目资料、状态与业务归属</p></div><div><el-button :disabled="saving" @click="router.push('/project/list')">返回项目列表</el-button><el-button v-if="id && loaded && !editing && canAccess('PROJECT_EDIT')" type="primary" @click="editing = true">编辑项目</el-button><el-button v-if="editing && id" :disabled="saving" @click="cancel">取消修改</el-button><el-button v-if="editing" type="primary" :loading="saving" @click="save">保存项目</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <el-card v-loading="loading" shadow="never">
       <el-form :model="form" label-position="top" :disabled="!editing || saving" class="form-grid">
@@ -18,17 +18,18 @@
     <template v-if="id && loaded">
       <div class="stats"><el-card shadow="never">关联保单 <strong>{{ form.policyCount || 0 }}</strong></el-card><el-card shadow="never">关联案件 <strong>{{ form.caseCount || 0 }}</strong></el-card></div>
       <el-card shadow="never"><el-tabs>
-        <el-tab-pane label="关联保单" lazy><RelatedBusiness v-if="canAccess('policy')" :id="id" resource="policies" :assignable="original.status === 'ACTIVE'" @changed="refreshCounts" /><el-empty v-else description="需要保单管理权限" /></el-tab-pane>
-        <el-tab-pane label="关联案件" lazy><RelatedBusiness v-if="canAccess('cases')" :id="id" resource="cases" /><el-empty v-else description="需要案件管理权限" /></el-tab-pane>
+        <el-tab-pane label="关联保单" lazy><RelatedBusiness v-if="canAccess('PROJECT_POLICIES')" :id="id" resource="policies" :assignable="original.status === 'ACTIVE' && canAccess('PROJECT_ASSIGN')" @changed="refreshCounts" /><el-empty v-else description="需要查看项目关联保单权限" /></el-tab-pane>
+        <el-tab-pane label="关联案件" lazy><RelatedBusiness v-if="canAccess('PROJECT_CASES')" :id="id" resource="cases" /><el-empty v-else description="需要查看项目关联案件权限" /></el-tab-pane>
       </el-tabs></el-card>
     </template>
   </div>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { errorMessage } from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
 import { canAccess } from '@/utils/permissions'
 import CompanySelect from './components/CompanySelect.vue'
 import RelatedBusiness from './components/RelatedBusiness.vue'
@@ -36,15 +37,27 @@ import { projectStates, notifyFailure } from './utils/management'
 const route = useRoute(), router = useRouter()
 const id = computed(() => route.params.id ? Number(route.params.id) : null)
 const blank = () => ({ code:'', name:'', insurerId: undefined, status:'DRAFT', ownerName:'', ownerPhone:'', startDate:null, endDate:null, description:'', documentRequirements:'' })
-const form = reactive(blank()), editing = ref(!id.value), saving = ref(false), loading = ref(false), loaded = ref(false), error = ref('')
+const form = reactive(blank()), editing = ref(!id.value), saving = ref(false), loaded = ref(false)
+const { loading, error, run, cancel: cancelLoad } = useLatestRequest()
 const original = ref(blank())
-let controller
-async function load() {
-  controller?.abort(); loaded.value = false; error.value = ''
-  if (!id.value) { Object.assign(form, blank()); loading.value = false; const selected = Number(route.query.insurerId); if(selected > 0) form.insurerId = selected; editing.value = true; return }
-  const current = new AbortController(); controller = current; loading.value = true; editing.value = false
-  try { const { data } = await request.get('/api/projects/' + id.value, { signal: current.signal }); if(!current.signal.aborted) { original.value = data.data; Object.assign(form, original.value); loaded.value = true } }
-  catch (failure) { if(!current.signal.aborted) error.value = errorMessage(failure) } finally { if(controller === current) loading.value = false }
+function load() {
+  loaded.value = false
+  if (!id.value) {
+    cancelLoad()
+    error.value = ''
+    Object.assign(form, blank())
+    loading.value = false
+    const selected = Number(route.query.insurerId)
+    if (selected > 0) form.insurerId = selected
+    editing.value = true
+    return
+  }
+  editing.value = false
+  return run(signal => request.get('/api/projects/' + id.value, { signal }), ({ data }) => {
+    original.value = data.data
+    Object.assign(form, original.value)
+    loaded.value = true
+  })
 }
 async function refreshCounts() {
   const projectId = id.value
@@ -69,7 +82,6 @@ async function save() {
 }
 onBeforeRouteLeave(() => !saving.value)
 watch(id, load, {immediate:true})
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .project-page{display:grid;gap:20px}.header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}h2{margin:0 0 8px;font-size:22px}p,.note{color:#7a8799;font-size:13px;line-height:1.8;margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.wide{grid-column:1/-1}.form-grid :deep(.el-select),.form-grid :deep(.el-date-editor){width:100%}.stats{display:grid;grid-template-columns:1fr 1fr;gap:20px}.stats strong{display:block;font-size:28px;color:#087f7b;margin-top:10px}@media(max-width:760px){.form-grid{grid-template-columns:1fr}}

@@ -70,7 +70,7 @@ FROM (SELECT '{
           "title": "在线客服",
           "icon": "Service",
           "tone": "blue",
-          "linkUrl": "https://work.weixin.qq.com/kfid/kfcbca36d8d108da2db"
+          "linkUrl": "/mine"
         },
         {
           "id": "health",

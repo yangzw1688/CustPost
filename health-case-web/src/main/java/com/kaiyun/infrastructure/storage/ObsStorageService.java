@@ -60,9 +60,13 @@ public class ObsStorageService {
 
     /** 延迟检查 OBS 配置，让历史本地附件在未配置 OBS 时仍可查询。 */
     public void validateConfiguration() {
-        if (client == null) {
+        if (!isConfigured()) {
             throw new BusinessException(503, "图片存储服务尚未配置，请联系管理员");
         }
+    }
+
+    public boolean isConfigured() {
+        return client != null;
     }
 
     private ObsClient client() {

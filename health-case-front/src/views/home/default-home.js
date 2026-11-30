@@ -1,6 +1,15 @@
-const supportUrl = 'https://work.weixin.qq.com/kfid/kfcbca36d8d108da2db'
+function configuredSupportUrl() {
+  const value = process.env.VUE_APP_CUSTOMER_SUPPORT_URL?.trim()
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''
+  } catch {
+    return ''
+  }
+}
 
-export const defaultBannerImage = `${process.env.BASE_URL}images/caringhealth.png`
+export const supportUrl = configuredSupportUrl()
 
 // An installation without a published homepage can still show its usual service links.
 export const defaultHome = {
@@ -20,7 +29,7 @@ export const defaultHome = {
           { id: 'policy', title: '我的保单', icon: 'Tickets', tone: 'green', linkUrl: '/policy' },
           { id: 'claim', title: '理赔查询', icon: 'Search', tone: 'orange', linkUrl: '/service-record' },
           { id: 'records', title: '服务记录', icon: 'Document', tone: 'purple', linkUrl: '/service-record' },
-          { id: 'support', title: '在线客服', icon: 'Service', tone: 'blue', linkUrl: supportUrl },
+          { id: 'support', title: '在线客服', icon: 'Service', tone: 'blue', linkUrl: supportUrl, enabled: Boolean(supportUrl) },
           { id: 'health', title: '健康服务', icon: 'FirstAidKit', tone: 'pink', linkUrl: '/submit' }
         ]
       },
@@ -35,8 +44,8 @@ export const defaultHome = {
   },
   images: {},
   banners: [
-    { id: 'home-health', assetKey: 'home-health', title: '健康服务', description: '便捷、专业的健康服务', linkUrl: '/submit', imageUrl: defaultBannerImage },
+    { id: 'home-health', assetKey: 'home-health', title: '健康服务', description: '便捷、专业的健康服务', linkUrl: '/submit' },
     { id: 'home-claim', title: '理赔服务', description: '快速提交资料，查询服务进度', linkUrl: '/service-record', tone: 'blue' },
-    { id: 'home-support', title: '联系客服', description: '在线咨询，获取专业服务帮助', linkUrl: supportUrl, tone: 'green' }
+    { id: 'home-support', title: '联系客服', description: '查看服务帮助', linkUrl: supportUrl || '/mine', tone: 'green' }
   ]
 }

@@ -9,5 +9,6 @@ CREATE TABLE IF NOT EXISTS admin_permission (
     project_access BOOLEAN,
     platform_access BOOLEAN,
     user_access BOOLEAN,
+    feature_permissions TEXT,
     password_hash VARCHAR(128) NOT NULL
 );

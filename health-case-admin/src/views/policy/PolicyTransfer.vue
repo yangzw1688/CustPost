@@ -2,14 +2,14 @@
   <div class="policy-transfer">
     <h1>保单导入与导出</h1>
 
-    <el-card shadow="never">
+    <el-card v-if="canAccess('POLICY_IMPORT')" shadow="never">
       <template #header><h2>导入保单</h2></template>
       <p>上传 .xls 或 .xlsx，匹配 Excel 列并校验后批量写入保单。</p>
       <el-button type="primary" :icon="Upload" @click="importVisible = true">导入 Excel</el-button>
       <router-link v-if="imported" class="policy-link" :to="{ name: 'PolicyList' }">查看保单列表</router-link>
     </el-card>
 
-    <el-card shadow="never">
+    <el-card v-if="canAccess('POLICY_EXPORT')" shadow="never">
       <template #header><h2>导出保单</h2></template>
       <el-form :model="filters" label-position="top" :disabled="exporting" @submit.prevent="download">
         <div class="export-filters">
@@ -21,7 +21,7 @@
           </el-form-item>
           <el-form-item label="保单状态">
             <el-select v-model="filters.status" placeholder="全部状态" clearable>
-              <el-option v-for="status in statuses" :key="status.value" v-bind="status" />
+              <el-option v-for="status in policyStatuses" :key="status.value" :label="status.label" :value="status.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="创建日期">
@@ -50,14 +50,10 @@
 import { onBeforeUnmount, reactive, ref } from 'vue'
 import { Download, Upload } from '@element-plus/icons-vue'
 import request, { errorMessage } from '@/utils/request'
+import { canAccess } from '@/utils/permissions'
+import { policyStatuses } from '@/utils/format'
 import PolicyImportDialog from './components/PolicyImportDialog.vue'
 
-const statuses = [
-  { value: 'PENDING', label: '待生效' },
-  { value: 'ACTIVE', label: '生效中' },
-  { value: 'EXPIRED', label: '已到期' },
-  { value: 'CANCELLED', label: '已取消' }
-]
 const filters = reactive({ policyNo: '', insuredName: '', status: '', dateRange: null })
 const importVisible = ref(false)
 const imported = ref(false)

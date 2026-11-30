@@ -1,20 +1,23 @@
 package com.kaiyun.modules.cases.controller;
 
-import com.kaiyun.common.web.Result;
-import com.kaiyun.infrastructure.logging.PlatformOperationLog;
-import com.kaiyun.infrastructure.logging.Audited;
-import com.kaiyun.infrastructure.logging.AuditAction;
-import javax.servlet.http.HttpServletRequest;
-import java.util.stream.Collectors;
 import com.kaiyun.common.exception.BusinessException;
-import com.kaiyun.mq.CasePushQueue;
+import com.kaiyun.common.web.Result;
+import com.kaiyun.infrastructure.logging.AuditAction;
+import com.kaiyun.infrastructure.logging.Audited;
+import com.kaiyun.infrastructure.logging.PlatformOperationLog;
+import com.kaiyun.modules.auth.service.RequiresFeature;
 import com.kaiyun.modules.cases.service.ServiceRecordService;
-import com.kaiyun.modules.project.service.ProjectService;
 import com.kaiyun.modules.cases.vo.ClaimPushCaseVO;
+import com.kaiyun.modules.project.service.ProjectService;
+import com.kaiyun.mq.CasePushQueue;
 import lombok.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import javax.servlet.http.HttpServletRequest;
+
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_PUSH;
 
 @RestController
 @RequestMapping("/api/service-record/claim-push")
@@ -30,12 +33,14 @@ public class CasePushController {
     }
 
     @GetMapping
+    @RequiresFeature(CASE_PUSH)
     public Result<Overview> overview() {
         return Result.success(new Overview(queue.isConfigured(), records.listClaimPushCases()));
     }
 
     @PostMapping
     @Audited(AuditAction.CASE_PUSH)
+    @RequiresFeature(CASE_PUSH)
     public Result<Integer> enqueue(@RequestBody List<Long> ids, HttpServletRequest request) {
         requireReceiver();
         if (ids == null || ids.isEmpty() || ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
@@ -52,17 +57,20 @@ public class CasePushController {
 
     @PostMapping("/{caseId}/retry")
     @Audited(AuditAction.CASE_RETRY)
+    @RequiresFeature(CASE_PUSH)
     public Result<Void> retry(@PathVariable long caseId, HttpServletRequest request) {
         return requeue(caseId, null, request);
     }
 
     @GetMapping("/{caseId}/tasks")
+    @RequiresFeature(CASE_PUSH)
     public Result<List<CasePushQueue.PushRecord>> history(@PathVariable long caseId) {
         return Result.success(queue.history(caseId));
     }
 
     @PostMapping("/{caseId}/tasks/{taskId}/retry")
     @Audited(AuditAction.CASE_RETRY)
+    @RequiresFeature(CASE_PUSH)
     public Result<Void> retryTask(@PathVariable long caseId, @PathVariable String taskId, HttpServletRequest request) {
         try {
             if (!java.util.UUID.fromString(taskId).toString().equals(taskId)) throw new IllegalArgumentException();

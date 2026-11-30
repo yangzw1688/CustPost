@@ -58,7 +58,7 @@ resources/
 
 ## 独立运行配置
 
-把 `src/main/resources/application-standalone.properties` 复制到运行目录的 `config/application-standalone.properties` 后填写数据库和 OBS。也可以直接提供对应的环境变量。公共本地覆盖可写在 `config/application.properties`。
+独立模式继承 `application.properties` 的公共配置。可直接提供环境变量，或复制 `src/main/resources/application-standalone.properties` 到运行目录的 `config/application-standalone.properties`，取消数据库示例的注释并填写实际值。公共本地覆盖可写在 `config/application.properties`。
 
 在项目根目录构建：
 
@@ -113,8 +113,8 @@ java -jar health-case-web/target/health-case.jar
 - 仅在本地测试配置 `AUTH_TEST_CODE_ENABLED=true` 和六位数字 `AUTH_TEST_CODE`。管理端使用手机号与管理员密码。
 - 管理员密码哈希保存在 `admin_permission.password_hash`。首次初始化时设置 `ADMIN_ROOT_PHONE` 和 `ADMIN_ROOT_PASSWORD`，初始化后可移除初始密码。保留主管理员手机号配置以识别主账号。
 - 启动时按需创建 `admin_permission` 表，并为旧表补齐模块权限列。首次创建可由数据库管理员执行 `db/auth/admin_permissions.sql`。升级旧表需要应用账号具备 `ALTER` 权限，或由数据库管理员先补齐该脚本定义的模块权限列，再设置 `ADMIN_INITIALIZE_SCHEMA=false`。
-- `app.ui.initialize-schema=true` 时首次启动创建不存在的 ui 表。已手动执行 db/ui/ui.sql 或应用账号没有 CREATE 权限时可设为 false。
-- 启动后在管理端“平台管理 → 界面图片”点击“导入原有首页图片”。OBS 权限需覆盖 ui/* 和 case/* 的上传、读取、删除及设置对象 ACL。
+- UI 表默认在首次启动时创建。已手动执行 UI 建表脚本的环境可设置 `UI_INITIALIZE_SCHEMA=false`。旧外置配置若仍将 `app.ui.initialize-schema` 固定为 `true`，请删除该固定值以读取环境变量。
+- 默认首页轮播通过 OBS 私有桶读取，使用 `UI_DEFAULT_BANNER_OBJECT_KEY` 可指定其他对象键。OBS 权限需覆盖 ui/* 和 case/* 的上传、读取、删除及设置对象 ACL。
 - ZIP 的 config-templates 目录提供模板和说明。真实配置由运行目录的 `config/` 或环境变量提供。
 
 参考：[Spring Cloud Alibaba 2.2.x 官方 Nacos 配置说明](https://sca.aliyun.com/en/docs/2.2.x/user-guide/nacos/advanced-guide/)。

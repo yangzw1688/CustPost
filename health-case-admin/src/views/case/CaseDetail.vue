@@ -46,7 +46,7 @@
         </dl>
       </el-card>
 
-      <el-card class="management-surface" shadow="never">
+      <el-card v-if="canAccess('CASE_IMAGES')" class="management-surface" shadow="never">
         <template #header><div class="detail-card-heading"><h2>病例附件</h2><span>{{ attachments.length }} 份</span></div></template>
         <el-empty v-if="!attachments.length" :image-size="66" description="暂无可查看的附件" />
         <ul v-else class="attachments">
@@ -68,7 +68,7 @@
       </el-card>
 
       <el-card class="management-surface" shadow="never">
-        <template #header><div class="detail-card-heading"><h2>关联保单</h2><router-link v-if="record.policyId && canAccess('policy')"
+        <template #header><div class="detail-card-heading"><h2>关联保单</h2><router-link v-if="record.policyId && canAccess('POLICY_VIEW')"
           class="policy-link" :to="{ name: 'PolicyDetail', params: { id: record.policyId } }">查看保单详情</router-link></div></template>
         <p v-if="!record.policyNo && !record.policyId" class="detail-empty">这条报案没有关联保单。</p>
         <dl v-else class="detail-grid">

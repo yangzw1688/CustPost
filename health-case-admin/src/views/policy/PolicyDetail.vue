@@ -17,8 +17,6 @@
 
     <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon />
 
-    <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon />
-
     <!-- 基础信息 -->
     <el-card shadow="never" class="detail-card">
       <template #header>
@@ -26,9 +24,9 @@
           <span>基本信息</span>
 
           <el-tag
-              :type="getStatusType(policy.status)"
+              :type="policyStatus.type"
           >
-            {{ getStatusText(policy.status) }}
+            {{ policyStatus.label }}
           </el-tag>
         </div>
       </template>
@@ -46,12 +44,10 @@
         </el-descriptions-item>
         <el-descriptions-item label="所属项目">{{ projectName || '未分配项目' }}</el-descriptions-item>
         <el-descriptions-item label="保险公司">{{ insurerName || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="所属项目">{{ projectName || '未分配项目' }}</el-descriptions-item>
-        <el-descriptions-item label="保险公司">{{ insurerName || '—' }}</el-descriptions-item>
 
         <el-descriptions-item label="保单状态">
-          <el-tag :type="getStatusType(policy.status)">
-            {{ getStatusText(policy.status) }}
+          <el-tag :type="policyStatus.type">
+            {{ policyStatus.label }}
           </el-tag>
         </el-descriptions-item>
 
@@ -136,7 +132,7 @@
     </el-card>
 
     <!-- 操作记录 -->
-    <el-card shadow="never" class="detail-card">
+    <el-card v-if="canAccess('POLICY_LOG')" shadow="never" class="detail-card">
       <template #header>
         <div class="card-title">
           保单操作记录
@@ -170,8 +166,9 @@
 
 
 <script>
+import { canAccess } from '@/utils/permissions'
 import request, { errorMessage } from '@/utils/request'
-import { formatDateTime, policyOperationLabel } from '@/utils/format'
+import { formatDateTime, policyOperationLabel, policyStatusInfo } from '@/utils/format'
 import { ArrowLeft } from '@element-plus/icons-vue'
 
 export default {
@@ -184,18 +181,21 @@ export default {
   data () {
     return {
       loading: false,
+      loadError: '',
+      detailRequest: null,
 
       policy: {},
       projectName: '',
       insurerName: '',
-      projectName: '',
-      insurerName: '',
 
-      operationLogs: []
+      operationLogs: [],
+      logPage: 1,
+      logPageSize: 10
     }
   },
 
   computed: {
+    policyStatus() { return policyStatusInfo(this.policy.status) },
     pagedOperationLogs() {
       const start = (this.logPage - 1) * this.logPageSize
       return this.operationLogs.slice(start, start + this.logPageSize)
@@ -214,6 +214,15 @@ export default {
   },
 
   methods: {
+    canAccess,
+    formatDateTime,
+    policyOperationLabel,
+    maskNumber(value) {
+      if (!value) return '—'
+      const text = String(value)
+      if (text.length <= 7) return '*'.repeat(text.length)
+      return text.slice(0, 3) + '*'.repeat(text.length - 7) + text.slice(-4)
+    },
 
     /**
      * 查询保单详情
@@ -221,6 +230,8 @@ export default {
     async loadPolicyDetail (id) {
       this.detailRequest?.abort()
       this.policy = {}
+      this.projectName = ''
+      this.insurerName = ''
       this.operationLogs = []
       this.logPage = 1
       this.loadError = ''
@@ -235,36 +246,17 @@ export default {
       this.loading = true
 
       try {
-        const response = await axios.get(
-            `/api/policy/${id}`
-        )
-
-        if (response.data.code !== 200) {
-          this.$message.error(
-              response.data.message || '获取保单详情失败'
-          )
-          return
-        }
-
-        const data = response.data.data || {}
-
-        // 保单信息
-        this.policy = data.policy || {}
-        this.projectName = data.projectName || ''
-        this.insurerName = data.insurerName || ''
-        this.projectName = data.projectName || ''
-        this.insurerName = data.insurerName || ''
-
-        // 操作记录
-        this.operationLogs = data.operationLogs || []
-
-      } catch (error) {
-
-        this.$message.error(
-            '获取保单详情失败，请稍后重试'
-        )
+        const { data } = await request.get(`/api/policy/${id}`, { signal: current.signal })
+        if (current.signal.aborted) return
+        const result = data.data || {}
+        this.policy = result.policy || {}
+        this.projectName = result.projectName || ''
+        this.insurerName = result.insurerName || ''
+        this.operationLogs = result.operationLogs || []
+      } catch (failure) {
+        if (!current.signal.aborted) this.loadError = errorMessage(failure)
       } finally {
-        this.loading = false
+        if (!current.signal.aborted) this.loading = false
       }
     },
 
@@ -272,35 +264,10 @@ export default {
      * 返回保单列表
      */
     goBack () {
-      this.$router.push('/policy/list')
-    },
-
-    /**
-     * 保单状态文字
-     */
-    getStatusText (status) {
-      const map = {
-        PENDING: '待生效',
-        ACTIVE: '生效中',
-        EXPIRED: '已失效',
-        CANCELLED: '已取消'
-      }
-
-      return map[status] || '未知'
-    },
-
-    /**
-     * 保单状态颜色
-     */
-    getStatusType (status) {
-      const map = {
-        PENDING: 'warning',
-        ACTIVE: 'success',
-        EXPIRED: 'info',
-        CANCELLED: 'danger'
-      }
-
-      return map[status] || ''
+      const source = this.$route.query.source
+      const sources = { query: 'PolicyQuery', maintain: 'PolicyMaintain', audit: 'PolicyAudit', history: 'MyPolicyChanges' }
+      const name = Object.prototype.hasOwnProperty.call(sources, source) ? sources[source] : 'PolicyList'
+      this.$router.push({ name })
     },
 
     /**

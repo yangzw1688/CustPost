@@ -29,11 +29,11 @@
       <el-card shadow="never">
         <el-tabs v-model="activeTab">
           <el-tab-pane label="关联保单" name="policies" lazy>
-            <UserRelatedRecords v-if="canAccess('policy')" :key="'policies-' + relationRevision" :phone="phone" kind="policies" />
+            <UserRelatedRecords v-if="canAccess('USER_POLICIES')" :key="'policies-' + relationRevision" :phone="phone" kind="policies" />
             <el-empty v-else description="需要保单管理权限才能查看关联保单" />
           </el-tab-pane>
           <el-tab-pane label="提交案件" name="cases" lazy>
-            <UserRelatedRecords v-if="canAccess('cases')" :key="'cases-' + relationRevision" :phone="phone" kind="cases" />
+            <UserRelatedRecords v-if="canAccess('USER_CASES')" :key="'cases-' + relationRevision" :phone="phone" kind="cases" />
             <el-empty v-else description="需要案件管理权限才能查看提交案件" />
           </el-tab-pane>
         </el-tabs>
@@ -53,7 +53,7 @@ import UserRelatedRecords from './components/UserRelatedRecords.vue'
 const route = useRoute(), router = useRouter()
 const phone = computed(() => String(route.params.id || ''))
 const user = ref(null), loading = ref(false), loadError = ref(''), revealPhone = ref(false)
-const activeTab = ref(canAccess('policy') ? 'policies' : 'cases')
+const activeTab = ref(canAccess('USER_POLICIES') ? 'policies' : 'cases')
 const relationRevision = ref(0)
 let controller
 async function load() {

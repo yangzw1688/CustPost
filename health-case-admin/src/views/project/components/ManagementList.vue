@@ -1,6 +1,6 @@
 <template>
   <div class="management-list">
-    <header class="page-header"><div><h2 v-if="!embedded">{{ isCompany ? '保险公司管理' : '项目列表' }}</h2><p>{{ isCompany ? '维护合作保险公司资料及对接环境' : '管理合作项目及关联保单、案件' }}</p></div><el-button type="primary" @click="create">{{ isCompany ? '新增保险公司' : '新增项目' }}</el-button></header>
+    <header class="page-header"><div><h2 v-if="!embedded">{{ isCompany ? '保险公司管理' : '项目列表' }}</h2><p>{{ isCompany ? '维护合作保险公司资料及对接环境' : '管理合作项目及关联保单、案件' }}</p></div><el-button v-if="canEdit" type="primary" @click="create">{{ isCompany ? '新增保险公司' : '新增项目' }}</el-button></header>
     <el-card shadow="never">
       <el-form inline @submit.prevent="search">
         <el-form-item label="名称或编码"><el-input v-model="form.keyword" maxlength="120" placeholder="搜索名称或编码" clearable @keyup.enter="search" /></el-form-item>
@@ -27,7 +27,7 @@
           <el-table-column prop="policyCount" label="保单数" width="90" />
           <el-table-column prop="caseCount" label="案件数" width="90" />
         </template>
-        <el-table-column label="操作" width="115" fixed="right"><template #default="{ row }"><el-button type="primary" link @click="open(row.id)">详情 / 编辑</el-button></template></el-table-column>
+        <el-table-column label="操作" width="115" fixed="right"><template #default="{ row }"><el-button type="primary" link @click="open(row.id)">{{ canEdit ? '详情 / 编辑' : '查看详情' }}</el-button></template></el-table-column>
       </el-table>
       <el-pagination :current-page="page" :page-size="size" :total="total" :page-sizes="[10,20,50,100]" layout="total, sizes, prev, pager, next" class="pagination" @current-change="changePage" @size-change="changeSize" />
     </el-card>
@@ -35,26 +35,25 @@
 </template>
 <script setup>
 /* global defineProps */
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import request, { errorMessage } from '@/utils/request'
+import request from '@/utils/request'
+import { canAccess } from '@/utils/permissions'
+import { usePagedList } from '@/composables/usePagedList'
 import CompanySelect from './CompanySelect.vue'
 import { projectStates, connectionStates, environments } from '../utils/management'
 const props = defineProps({ mode: { type: String, required: true }, embedded: Boolean, insurerId: Number })
 const route = useRoute(), router = useRouter()
 const isCompany = computed(() => props.mode === 'insurers')
+const canEdit = computed(() => canAccess(isCompany.value ? 'INSURER_EDIT' : 'PROJECT_EDIT'))
 const states = computed(() => isCompany.value ? { ENABLED: '启用', DISABLED: '停用' } : projectStates)
 const form = reactive({ keyword: '', status: '', insurerId: undefined })
-const rows = ref([]), page = ref(1), size = ref(10), total = ref(0), loading = ref(false), error = ref('')
-let controller, applied = {}
-async function load() {
-  controller?.abort(); const current = new AbortController(); controller = current; loading.value = true; error.value = ''
-  try {
-    const { data } = await request.get('/api/' + props.mode, { params: { ...applied, insurerId: props.insurerId || applied.insurerId, page: page.value, size: size.value }, signal: current.signal })
-    if (!current.signal.aborted) { rows.value = data.data.rows; total.value = data.data.total; page.value = data.data.page }
-  } catch (failure) { if (!current.signal.aborted) { rows.value = []; total.value = 0; error.value = errorMessage(failure) } }
-  finally { if (controller === current) loading.value = false }
-}
+const size = ref(10)
+let applied = {}
+const { rows, page, total, loading, error, load } = usePagedList((page, signal) =>
+  request.get('/api/' + props.mode, {
+    params: { ...applied, insurerId: props.insurerId || applied.insurerId, page, size: size.value }, signal
+  }))
 function search() { applied = { ...form }; page.value = 1; load() }
 function reset() { Object.assign(form, { keyword: '', status: '', insurerId: undefined }); search() }
 function changePage(value) { if (value !== page.value) { page.value = value; load() } }
@@ -66,7 +65,6 @@ watch(() => [props.insurerId, route.query.insurerId], () => {
   form.insurerId = Number.isSafeInteger(id) && id > 0 ? id : undefined
   search()
 }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .management-list { display: grid; gap: 20px; }

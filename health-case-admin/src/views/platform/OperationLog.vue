@@ -104,6 +104,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import request, { errorMessage } from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
 
 const endpoint = '/api/platform/operation-logs'
 const ipSources = { REQUEST: '服务端识别', BROWSER: '浏览器查询（参考）', BROWSER_LOGIN: '登录时浏览器查询（参考）', UNAVAILABLE: '未获取公网 IP' }
@@ -117,18 +118,16 @@ const options = ref([])
 const optionsError = ref('')
 const modules = computed(() => [...new Map(options.value.map(item => [item.module, { value: item.module, label: item.moduleName }])).values()])
 const actions = computed(() => options.value.filter(item => !form.module || item.module === form.module))
-const rows = ref([])
-const total = ref(0)
-const page = ref(1)
 const size = ref(10)
-const loading = ref(false)
-const loadError = ref('')
+const { rows, total, page, loading, error: loadError, load } = usePagedList((page, signal) =>
+  request.get(endpoint, { params: { ...applied.value, page, size: size.value }, signal }),
+  { invalidMessage: '操作日志数据格式不正确' })
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detail = ref(null)
 const detailId = ref(null)
-let listController, detailController, optionsController
+let detailController, optionsController
 
 async function loadOptions() {
   optionsController?.abort()
@@ -141,29 +140,6 @@ async function loadOptions() {
     options.value = data.data
   } catch (error) {
     if (error.code !== 'ERR_CANCELED') optionsError.value = errorMessage(error)
-  }
-}
-
-async function load() {
-  listController?.abort()
-  const current = new AbortController()
-  listController = current
-  loading.value = true
-  loadError.value = ''
-  try {
-    const { data } = await request.get(endpoint, { params: { ...applied.value, page: page.value, size: size.value }, signal: current.signal })
-    if (!Array.isArray(data.data?.rows) || !Number.isFinite(data.data.total)) throw new Error('操作日志数据格式不正确')
-    rows.value = data.data.rows
-    total.value = data.data.total
-    page.value = data.data.page
-  } catch (error) {
-    if (error.code !== 'ERR_CANCELED') {
-      rows.value = []
-      total.value = 0
-      loadError.value = errorMessage(error)
-    }
-  } finally {
-    if (listController === current) loading.value = false
   }
 }
 
@@ -197,7 +173,7 @@ async function showDetail(id) {
 }
 function closeDetail() { detailController?.abort(); detail.value = null }
 onMounted(() => { loadOptions(); load() })
-onBeforeUnmount(() => { listController?.abort(); detailController?.abort(); optionsController?.abort() })
+onBeforeUnmount(() => { detailController?.abort(); optionsController?.abort() })
 </script>
 
 <style scoped>

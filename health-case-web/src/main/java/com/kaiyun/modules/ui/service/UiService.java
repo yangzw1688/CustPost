@@ -12,15 +12,13 @@ import com.kaiyun.modules.ui.vo.UiVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
-import java.io.*;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collections;
@@ -35,10 +33,14 @@ public class UiService {
     private final UiMapper mapper;
     private final ObsStorageService storage;
     private final UiPublishedPages publishedPages;
-    public UiService(UiMapper mapper, ObsStorageService storage, UiPublishedPages publishedPages) {
+    private final String defaultBannerObjectKey;
+
+    public UiService(UiMapper mapper, ObsStorageService storage, UiPublishedPages publishedPages,
+            @Value("${app.ui.default-banner-object-key:}") String defaultBannerObjectKey) {
         this.mapper = mapper;
         this.storage = storage;
         this.publishedPages = publishedPages;
+        this.defaultBannerObjectKey = defaultBannerObjectKey.trim();
     }
 
     @Transactional(readOnly = true)
@@ -51,8 +53,16 @@ public class UiService {
 
     public List<UiVO> pageImages(Set<Long> ids) {
         if (ids.isEmpty()) return Collections.emptyList();
-        return mapper.selectList(new LambdaQueryWrapper<Ui>().in(Ui::getId, ids).eq(Ui::getEnabled, true)
-                .isNotNull(Ui::getObjectKey).ne(Ui::getObjectKey, "")).stream().map(this::view).collect(Collectors.toList());
+        return mapper.selectList(pageImageCriteria(ids)).stream().map(this::view).collect(Collectors.toList());
+    }
+
+    public boolean hasAllPageImages(Set<Long> ids) {
+        return ids.isEmpty() || mapper.selectCount(pageImageCriteria(ids)) == ids.size();
+    }
+
+    private LambdaQueryWrapper<Ui> pageImageCriteria(Set<Long> ids) {
+        return new LambdaQueryWrapper<Ui>().in(Ui::getId, ids).eq(Ui::getEnabled, true)
+                .isNotNull(Ui::getObjectKey).ne(Ui::getObjectKey, "");
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -89,23 +99,6 @@ public class UiService {
         if (mapper.deleteById(id) != 1) throw new IllegalStateException("界面配置删除失败");
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    public boolean importDefaultImage() throws IOException {
-        Ui record = mapper.selectDefaultForUpdate();
-        if (record == null) throw new BusinessException(409, "请先初始化 ui 表的默认配置");
-        if (hasKey(record.getObjectKey())) return false;
-        storage.validateConfiguration();
-        MultipartFile file = new DefaultImage();
-        String extension = ServiceRecordValidator.validateImages(new MultipartFile[] {file}).get(0);
-        String key = "ui/" + UUID.randomUUID().toString().replace("-", "") + extension;
-        compensate(key, null);
-        storage.upload(key, file);
-        record.setObjectKey(key);
-        record.setUpdateTime(LocalDateTime.now());
-        if (mapper.updateById(record) != 1) throw new IllegalStateException("默认图片保存失败");
-        return true;
-    }
-
     private Ui require(Long id) {
         if (id == null || id <= 0) throw new BusinessException(400, "图片编号不正确");
         Ui record = mapper.selectForUpdate(id);
@@ -115,11 +108,13 @@ public class UiService {
     private UiVO view(Ui record) {
         UiVO result = new UiVO();
         BeanUtils.copyProperties(record, result);
-        String imageUrl = hasKey(record.getObjectKey()) ? storage.signedUrl(record.getObjectKey()) : "";
-        if (imageUrl.isEmpty() && "home_banner".equals(record.getSlot()) && "home-health".equals(record.getAssetKey())) {
-            imageUrl = "/images/caringhealth.png";
+        String objectKey = record.getObjectKey();
+        if (!hasKey(objectKey) && hasKey(defaultBannerObjectKey)
+                && "home_banner".equals(record.getSlot()) && "home-health".equals(record.getAssetKey())
+                && storage.isConfigured()) {
+            objectKey = defaultBannerObjectKey;
         }
-        result.setImageUrl(imageUrl);
+        result.setImageUrl(hasKey(objectKey) ? storage.signedUrl(objectKey) : "");
         return result;
     }
     private boolean hasKey(String key) { return key != null && !key.isEmpty(); }
@@ -136,17 +131,5 @@ public class UiService {
                 }
             }
         });
-    }
-    /** 将内置首页图片适配为上传文件，供管理端首次导入 OBS 使用。 */
-    private static class DefaultImage implements MultipartFile {
-        private final ClassPathResource resource = new ClassPathResource("ui-seed/caringhealth.png");
-        public String getName() { return "file"; }
-        public String getOriginalFilename() { return "caringhealth.png"; }
-        public String getContentType() { return "image/png"; }
-        public boolean isEmpty() { return false; }
-        public long getSize() { try { return resource.contentLength(); } catch (IOException e) { throw new IllegalStateException("默认图片资源缺失", e); } }
-        public byte[] getBytes() throws IOException { try (InputStream in = getInputStream()) { return org.springframework.util.StreamUtils.copyToByteArray(in); } }
-        public InputStream getInputStream() throws IOException { return resource.getInputStream(); }
-        public void transferTo(File dest) throws IOException { try (InputStream in = getInputStream()) { Files.copy(in, dest.toPath(), StandardCopyOption.REPLACE_EXISTING); } }
     }
 }

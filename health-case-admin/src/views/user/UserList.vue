@@ -40,38 +40,22 @@
   </div>
 </template>
 <script setup>
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import request from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
 import { maskPhone } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const form = reactive({ phone: '', source: '', dateRange: [] })
-const page = ref(1), size = ref(10), total = ref(0)
-const rows = ref([]), loading = ref(false), loadError = ref('')
-let controller
+const size = ref(10)
+const { rows, page, total, loading, error: loadError, load } = usePagedList((page, signal) =>
+  request.get('/api/users', { params: { ...route.query, page, size: size.value }, signal }),
+  { invalidMessage: '用户数据格式不正确' })
 const text = value => typeof value === 'string' ? value : ''
 const number = (value, fallback, max) => /^\d+$/.test(String(value)) ? Math.max(1, Math.min(Number(value), max)) : fallback
-
-async function load() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  loadError.value = ''
-  try {
-    const { data } = await request.get('/api/users', { params: { ...route.query, page: page.value, size: size.value }, signal: current.signal })
-    if (current.signal.aborted) return
-    if (!Array.isArray(data.data?.rows) || !Number.isFinite(data.data.total)) throw new Error('用户数据格式不正确')
-    rows.value = data.data.rows
-    total.value = data.data.total
-    page.value = data.data.page
-  } catch (error) {
-    if (!current.signal.aborted) { rows.value = []; total.value = 0; loadError.value = errorMessage(error) }
-  } finally { if (controller === current) loading.value = false }
-}
 
 function navigateQuery(query) {
   const target = { name: 'UserList', query: Object.fromEntries(Object.entries(query).filter(([, value]) => value !== '' && value != null)) }
@@ -93,7 +77,6 @@ watch(() => route.query, query => {
   size.value = number(query.size, 10, 100)
   load()
 }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .user-list-page { display: grid; gap: 20px; }

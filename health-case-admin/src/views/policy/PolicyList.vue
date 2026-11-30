@@ -1,8 +1,9 @@
 <template>
   <section class="management-page">
     <header class="management-heading">
-      <div><h1>保单管理</h1><p>查询保单、被保险人和保单有效期。</p></div>
-      <el-button v-if="canAccess('policyTransfer')" @click="router.push({ name: 'PolicyTransfer' })">保单导入与导出</el-button>
+      <div><h1>{{ route.meta.title }}</h1><p>{{ maintaining ? '修改产品、保费、状态或有效期，审核通过后生效。' : '查询保单、被保险人和保单有效期。' }}</p></div>
+      <el-button v-if="maintaining" @click="router.push({ name: 'MyPolicyChanges' })">查看变更记录</el-button>
+      <el-button v-else-if="canAccess(['POLICY_IMPORT', 'POLICY_EXPORT'])" @click="router.push({ name: 'PolicyTransfer' })">保单导入与导出</el-button>
     </header>
 
     <el-card class="management-surface" shadow="never">
@@ -11,7 +12,7 @@
         <el-form-item label="被保险人"><el-input v-model.trim="filters.insuredName" clearable placeholder="输入姓名" /></el-form-item>
         <el-form-item label="保单状态">
           <el-select v-model="filters.status" clearable placeholder="全部状态">
-            <el-option v-for="(item, key) in statuses" :key="key" :label="item.label" :value="key" />
+            <el-option v-for="item in policyStatuses" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="登记日期" class="management-date-filter">
@@ -34,13 +35,16 @@
         <el-table-column prop="productName" label="保险产品" min-width="160" show-overflow-tooltip />
         <el-table-column prop="insuredName" label="被保险人" min-width="115" />
         <el-table-column label="状态" width="105">
-          <template #default="{ row }"><el-tag :type="statusInfo(row.status).type">{{ statusInfo(row.status).label }}</el-tag></template>
+          <template #default="{ row }"><el-tag :type="policyStatusInfo(row.status).type">{{ policyStatusInfo(row.status).label }}</el-tag></template>
         </el-table-column>
         <el-table-column label="有效期" min-width="210">
           <template #default="{ row }">{{ formatDate(row.startDate) }} 至 {{ formatDate(row.endDate) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="102" fixed="right">
-          <template #default="{ row }"><el-button type="primary" link @click="openPolicy(row)">查看详情</el-button></template>
+        <el-table-column label="操作" :width="maintaining ? 165 : 102" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="canAccess('POLICY_VIEW')" type="primary" link @click="openPolicy(row)">查看详情</el-button>
+            <el-button v-if="maintaining" type="primary" link @click="editing = row">提交变更</el-button>
+          </template>
         </el-table-column>
       </el-table>
 
@@ -50,13 +54,14 @@
           <li v-for="row in rows" :key="row.id">
             <div class="policy-card-title">
               <div><strong>{{ row.productName || '未填写保险产品' }}</strong><small>{{ row.policyNo || '—' }}</small></div>
-              <el-tag :type="statusInfo(row.status).type">{{ statusInfo(row.status).label }}</el-tag>
+              <el-tag :type="policyStatusInfo(row.status).type">{{ policyStatusInfo(row.status).label }}</el-tag>
             </div>
             <dl>
               <dt>被保险人</dt><dd>{{ row.insuredName || '—' }}</dd>
               <dt>有效期</dt><dd>{{ formatDate(row.startDate) }} 至 {{ formatDate(row.endDate) }}</dd>
             </dl>
-            <el-button type="primary" link @click="openPolicy(row)">查看详情</el-button>
+            <el-button v-if="canAccess('POLICY_VIEW')" type="primary" link @click="openPolicy(row)">查看详情</el-button>
+            <el-button v-if="maintaining" type="primary" link @click="editing = row">提交变更</el-button>
           </li>
         </ul>
       </div>
@@ -65,64 +70,32 @@
                      :total="total" :page-size="size" layout="total, prev, pager, next"
                      :pager-count="5" @current-change="load" />
     </el-card>
+    <PolicyChangeForm v-if="editing" :policy-id="editing.id" @close="editing = null" />
   </section>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import request, { errorMessage } from '@/utils/request'
-import { formatDate } from '@/utils/format'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import request from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
+import { formatDate, policyStatuses, policyStatusInfo } from '@/utils/format'
 import { canAccess } from '@/utils/permissions'
+import PolicyChangeForm from './components/PolicyChangeForm.vue'
 
-const statuses = {
-  PENDING: { label: '待生效', type: 'warning' },
-  ACTIVE: { label: '生效中', type: 'success' },
-  EXPIRED: { label: '已失效', type: 'info' },
-  CANCELLED: { label: '已取消', type: 'danger' }
-}
+const route = useRoute()
 const router = useRouter()
+const maintaining = computed(() => route.meta.policyMode === 'maintain')
+const editing = ref(null)
 const defaults = () => ({ policyNo: '', insuredName: '', status: '', dates: null })
 const filters = reactive(defaults())
-const rows = ref([])
-const page = ref(1)
-const total = ref(0)
-const loading = ref(false)
-const error = ref('')
 const size = 15
 let applied = {}
-let controller
-
-const statusInfo = status => statuses[status] || { label: status || '—', type: 'info' }
+const { rows, page, total, loading, error, load } = usePagedList((page, signal) =>
+  request.get('/api/policy/page', { params: { ...applied, page, size, workbench: maintaining.value ? 'maintain' : undefined }, signal }))
 
 function openPolicy(row) {
-  router.push({ name: 'PolicyDetail', params: { id: row.id } })
-}
-
-async function load() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await request.get('/api/policy/page', {
-      params: { ...applied, page: page.value, size },
-      signal: current.signal
-    })
-    if (current.signal.aborted) return
-    rows.value = data.data.rows
-    total.value = data.data.total
-    page.value = data.data.page
-  } catch (failure) {
-    if (!current.signal.aborted) {
-      rows.value = []
-      total.value = 0
-      error.value = errorMessage(failure)
-    }
-  } finally {
-    if (!current.signal.aborted) loading.value = false
-  }
+  router.push({ name: 'PolicyDetail', params: { id: row.id }, query: { source: route.meta.policyMode } })
 }
 
 function search() {
@@ -137,8 +110,12 @@ function reset() {
   search()
 }
 
-onMounted(load)
-onBeforeUnmount(() => controller?.abort())
+watch(() => [route.name, route.query.policyNo], ([name, policyNo]) => {
+  if (name !== 'PolicyList' && name !== 'PolicyQuery' && name !== 'PolicyMaintain') return
+  editing.value = null
+  Object.assign(filters, defaults(), { policyNo: typeof policyNo === 'string' ? policyNo : '' })
+  search()
+}, { immediate: true })
 </script>
 
 <style scoped>

@@ -1,16 +1,17 @@
 package com.kaiyun.modules.cases.controller;
 
+import com.kaiyun.common.pagination.AdminListPage;
+import com.kaiyun.common.pagination.AdminListQuery;
 import com.kaiyun.common.web.Result;
 import com.kaiyun.infrastructure.logging.AuditAction;
 import com.kaiyun.infrastructure.logging.Audited;
 import com.kaiyun.infrastructure.logging.PlatformOperationLog;
 import com.kaiyun.modules.auth.service.AdminPermissionService;
 import com.kaiyun.modules.auth.service.LoginService;
+import com.kaiyun.modules.auth.service.RequiresFeature;
 import com.kaiyun.modules.cases.dto.CaseProgressUpdate;
 import com.kaiyun.modules.cases.dto.CaseReviewInput;
 import com.kaiyun.modules.cases.dto.ServiceRecordSaveDTO;
-import com.kaiyun.common.pagination.AdminListQuery;
-import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.modules.cases.entity.ServiceRecordImage;
 import com.kaiyun.modules.cases.service.ServiceRecordService;
 import com.kaiyun.modules.cases.vo.AdminServiceRecordListVO;
@@ -34,6 +35,13 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_IMAGES;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_MAINTAIN;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_PAID;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_PAY;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_PUSH;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_REVIEW;
+import static com.kaiyun.modules.auth.service.AdminFeature.CASE_VIEW;
 import static com.kaiyun.modules.auth.service.AdminModules.CASES;
 
 @RestController
@@ -61,32 +69,41 @@ public class ServiceRecordController {
     }
 
     @GetMapping("/recordList")
+    @RequiresFeature(CASE_VIEW)
     public Result<List<AdminServiceRecordListVO>> list() {
         return Result.success(serviceRecordService.adminList());
     }
 
     @GetMapping("/page")
-    public Result<AdminListPage<AdminServiceRecordListVO>> page(AdminListQuery query) {
+    public Result<AdminListPage<AdminServiceRecordListVO>> page(AdminListQuery query,
+            @RequestParam(name = "workbench", defaultValue = "") String workbench, HttpServletRequest request) {
+        if (query.isReviewPending()) admins.requireFeature(request, CASE_REVIEW);
+        else if ("maintain".equals(workbench)) admins.requireAnyFeature(request, CASE_MAINTAIN, CASE_PAY);
+        else admins.requireFeature(request, CASE_VIEW);
         return Result.success(serviceRecordService.adminPage(query));
     }
 
     @GetMapping("/paid")
+    @RequiresFeature(CASE_PAID)
     public Result<AdminListPage<PaidCaseVO>> paid(AdminListQuery query, HttpServletRequest request) {
         admins.requireModule(request, CASES);
         return Result.success(serviceRecordService.paidPage(query));
     }
 
     @GetMapping("/attachment-cases")
+    @RequiresFeature(CASE_IMAGES)
     public Result<List<CaseAttachmentSummaryVO>> attachmentCases() {
         return Result.success(serviceRecordService.casesWithAttachments());
     }
 
     @GetMapping("/claim-push-cases")
+    @RequiresFeature(CASE_PUSH)
     public Result<List<ClaimPushCaseVO>> claimPushCases() {
         return Result.success(serviceRecordService.listClaimPushCases());
     }
 
     @GetMapping("/{id}/attachments")
+    @RequiresFeature(CASE_IMAGES)
     public Result<List<ServiceRecordImage>> attachments(@PathVariable("id") Long id) {
         return Result.success(serviceRecordService.listAttachments(id));
     }
@@ -95,8 +112,7 @@ public class ServiceRecordController {
     public Result<?> detail(@PathVariable("id") Long id, HttpServletRequest request) {
         String phone = login.userPhone(request);
         if (phone == null) {
-            admins.requireModule(request, CASES);
-            return Result.success(serviceRecordService.getDetail(id, null));
+            return manageDetail(id, request);
         }
         ServiceRecordDetailVO detail = serviceRecordService.getDetail(id, phone);
         UserServiceRecordDetailVO view = new UserServiceRecordDetailVO();
@@ -106,14 +122,15 @@ public class ServiceRecordController {
     }
 
     @GetMapping("/manage/{id}")
-    public Result<ServiceRecordDetailVO> manageDetail(@PathVariable Long id) {
-        return Result.success(serviceRecordService.getDetail(id, null));
+    public Result<ServiceRecordDetailVO> manageDetail(@PathVariable Long id, HttpServletRequest request) {
+        admins.requireAnyFeature(request, CASE_VIEW, CASE_MAINTAIN, CASE_REVIEW, CASE_PAY, CASE_PAID, CASE_PUSH, CASE_IMAGES);
+        return Result.success(serviceRecordService.getDetail(id, null, admins.hasFeature(request, CASE_IMAGES)));
     }
 
     @PutMapping("/manage/{id}/progress")
     @Audited(AuditAction.CASE_PROGRESS)
     public Result<Void> updateProgress(@PathVariable Long id, @RequestBody CaseProgressUpdate input, HttpServletRequest request) {
-        admins.requireModule(request, CASES);
+        admins.requireFeature(request, input.isPaymentConfirmed() ? CASE_PAY : CASE_MAINTAIN);
         String operator = admins.requireAdmin(request).getPhone();
         PlatformOperationLog.result(request, "案件/" + id, null, null);
         serviceRecordService.updateProgress(id, input, operator);
@@ -123,6 +140,7 @@ public class ServiceRecordController {
 
     @PutMapping("/manage/{id}/review")
     @Audited(AuditAction.CASE_REVIEW)
+    @RequiresFeature(CASE_REVIEW)
     public Result<Void> review(@PathVariable Long id, @RequestBody CaseReviewInput input, HttpServletRequest request) {
         admins.requireModule(request, CASES);
         String operator = admins.requireAdmin(request).getPhone();

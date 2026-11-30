@@ -4,15 +4,19 @@ import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.common.web.Result;
 import com.kaiyun.infrastructure.logging.AuditAction;
 import com.kaiyun.modules.auth.service.AdminPermissionService;
+import com.kaiyun.modules.auth.service.RequiresFeature;
 import com.kaiyun.modules.platform.dto.OperationLogQuery;
 import com.kaiyun.modules.platform.service.OperationLogService;
 import com.kaiyun.modules.platform.vo.OperationLogVO;
 import lombok.Value;
 import org.springframework.web.bind.annotation.*;
-import javax.servlet.http.HttpServletRequest;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+import javax.servlet.http.HttpServletRequest;
+
+import static com.kaiyun.modules.auth.service.AdminFeature.PLATFORM_LOG;
 import static com.kaiyun.modules.auth.service.AdminModules.PLATFORM;
 
 /** 管理端仅提供查询接口；操作日志不开放新增、编辑、删除和清空接口。 */
@@ -28,12 +32,14 @@ public class OperationLogController {
     }
 
     @GetMapping
+    @RequiresFeature(PLATFORM_LOG)
     public Result<AdminListPage<OperationLogVO>> page(OperationLogQuery query, HttpServletRequest request) {
         permissions.requireModule(request, PLATFORM);
         return Result.success(service.page(query));
     }
 
     @GetMapping("/options")
+    @RequiresFeature(PLATFORM_LOG)
     public Result<List<ActionOption>> options(HttpServletRequest request) {
         permissions.requireModule(request, PLATFORM);
         return Result.success(Arrays.stream(AuditAction.values()).map(value -> new ActionOption(value.getModule(),
@@ -41,6 +47,7 @@ public class OperationLogController {
     }
 
     @GetMapping("/{id}")
+    @RequiresFeature(PLATFORM_LOG)
     public Result<OperationLogVO> detail(@PathVariable long id, HttpServletRequest request) {
         permissions.requireModule(request, PLATFORM);
         return Result.success(service.detail(id));

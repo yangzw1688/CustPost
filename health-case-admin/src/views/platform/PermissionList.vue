@@ -6,7 +6,7 @@
           <h1>权限管理</h1>
           <div v-if="auth.user?.superAdmin">
             <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
-            <el-button type="primary" :icon="Plus" @click="edit()">添加管理员</el-button>
+            <el-button type="primary" :icon="Plus" :disabled="!catalog.length" @click="edit()">添加管理员</el-button>
           </div>
         </div>
       </template>
@@ -17,7 +17,7 @@
           <el-table-column prop="phone" label="登录手机号" min-width="135" />
           <el-table-column label="角色" min-width="125">
             <template #default="{ row }">
-              <el-tag :type="row.superAdmin ? 'success' : 'info'">{{ roleLabel(row) }}</el-tag>
+              <el-tag :type="row.superAdmin ? 'success' : 'info'">{{ adminRoleLabel(row) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="已开启模块" min-width="240">
@@ -28,9 +28,9 @@
           </el-table-column>
           <el-table-column label="权限设置" min-width="150">
             <template #default="{ row }">
-              <el-button v-if="row.superAdmin && row.phone === auth.user?.phone" type="primary" link @click="openPasswordDialog">修改密码</el-button>
+              <el-button v-if="row.superAdmin && row.phone === auth.user?.phone" type="primary" link @click="passwordDialog = true">修改密码</el-button>
               <template v-if="row.phone && !row.primaryAdmin && (!row.superAdmin || auth.user?.primaryAdmin)">
-                <el-button type="primary" link :disabled="saving" @click="edit(row)">编辑</el-button>
+                <el-button type="primary" link :disabled="saving || !catalog.length" @click="edit(row)">编辑</el-button>
                 <el-button type="danger" link :disabled="saving" @click="revoke(row.phone)">撤销</el-button>
               </template>
             </template>
@@ -38,7 +38,7 @@
         </el-table>
       </template>
     </el-card>
-    <el-dialog v-model="dialog" :title="editing ? '编辑管理员' : '添加管理员'" width="min(480px, 94vw)"
+    <el-dialog v-model="dialog" :title="editing ? '编辑管理员' : '添加管理员'" width="min(720px, 94vw)"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @closed="form.adminPassword = ''">
       <el-form :model="form" label-position="top" :disabled="saving" @submit.prevent="save">
         <el-form-item label="登录手机号" :error="phoneError" required>
@@ -51,27 +51,27 @@
             <el-radio :value="true">超级管理员</el-radio>
           </el-radio-group>
         </el-form-item>
-        <p v-if="form.superAdmin" class="role-note">超级管理员拥有全部模块及专项权限。</p>
-        <el-form-item v-else label="模块权限">
-          <div class="module-switches">
-            <div v-for="module in moduleOptions" :key="module.key" class="module-switch">
-              <span>{{ module.label }}</span>
-              <el-switch v-model="form.modules[module.key]" :aria-label="module.label" />
-            </div>
-          </div>
-        </el-form-item>
-        <el-form-item v-if="!form.superAdmin" label="专项权限">
-          <div class="module-switches">
+        <p v-if="form.superAdmin" class="role-note">超级管理员拥有全部模块和功能权限。</p>
+        <fieldset v-else class="feature-groups">
+          <legend>模块和功能权限</legend>
+          <section v-for="module in moduleOptions" :key="module.key" class="feature-group">
             <div class="module-switch">
-              <span>保单导入与导出</span>
-              <el-switch v-model="form.policyTransfer" :disabled="!form.modules.policy" aria-label="保单导入与导出" />
+              <strong>{{ module.label }}</strong>
+              <el-switch v-model="form.modules[module.key]" :aria-label="module.label" @change="removeUnavailable" />
             </div>
-            <div class="module-switch">
-              <span>用户端页面管理</span>
-              <el-switch v-model="form.uiManagement" :disabled="!form.modules.platform" aria-label="用户端页面管理" />
-            </div>
-          </div>
-        </el-form-item>
+            <ul v-if="form.modules[module.key]" class="feature-switches">
+              <li v-for="feature in catalogByModule[module.key]" :key="feature.key" class="module-switch">
+                <div>
+                  <span>{{ feature.label }}</span>
+                  <small v-if="!prerequisitesMet(feature)">需要{{ prerequisites(feature) }}</small>
+                </div>
+                <el-switch :aria-label="feature.label" :model-value="form.features.includes(feature.key)"
+                           :disabled="!prerequisitesMet(feature)" @update:model-value="toggleFeature(feature, $event)" />
+              </li>
+              <li v-if="module.key === 'platform'" class="fixed-permission">权限管理由超级管理员角色控制</li>
+            </ul>
+          </section>
+        </fieldset>
         <el-form-item :label="editing ? '重设管理员密码' : '管理员密码'" :required="!editing" :error="credentialError">
           <el-input v-model="form.adminPassword" type="password" show-password autocomplete="new-password"
             maxlength="128" :placeholder="editing ? '留空保留现有密码' : '至少 12 个字符'" @input="credentialError = ''" />
@@ -84,41 +84,29 @@
       </el-form>
     </el-dialog>
     <el-dialog v-model="passwordDialog" title="修改超级管理员密码" width="min(480px, 94vw)"
-      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @closed="resetPasswords">
-      <el-form label-position="top" :disabled="saving" @submit.prevent="changePassword">
-        <el-form-item label="当前密码">
-          <el-input v-model="passwords.currentPassword" type="password" show-password autocomplete="current-password" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="新密码">
-          <el-input v-model="passwords.newPassword" type="password" show-password autocomplete="new-password"
-            maxlength="128" :placeholder="`至少 ${minOwnPasswordLength} 个字符`" />
-        </el-form-item>
-        <el-form-item label="确认新密码">
-          <el-input v-model="passwords.confirmPassword" type="password" autocomplete="new-password" maxlength="128" />
-        </el-form-item>
-        <el-alert v-if="passwordError" :title="passwordError" type="error" show-icon :closable="false" />
-        <div class="dialog-actions">
-          <el-button :disabled="saving" @click="passwordDialog = false">取消</el-button>
-          <el-button type="primary" native-type="submit" :loading="saving" :disabled="!validPassword">保存并重新登录</el-button>
-        </div>
-      </el-form>
+      :close-on-click-modal="false" :close-on-press-escape="!passwordSaving" :show-close="!passwordSaving" destroy-on-close>
+      <AdminPasswordForm v-model:saving="passwordSaving" @saved="passwordDialog = false">
+        <template #cancel><el-button :disabled="passwordSaving" @click="passwordDialog = false">取消</el-button></template>
+      </AdminPasswordForm>
     </el-dialog>
   </section>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
-import { auth, authClient, PHONE_PATTERN } from '@/utils/auth'
-import { moduleOptions } from '@/utils/permissions'
+import AdminPasswordForm from '@/components/AdminPasswordForm.vue'
+import { auth, PHONE_PATTERN } from '@/utils/auth'
+import { adminRoleLabel, moduleOptions } from '@/utils/permissions'
 import request, { errorMessage, getList } from '@/utils/request'
 
 const path = '/api/admin/permissions'
-const router = useRouter()
-const route = useRoute()
 const rows = ref([])
+const catalog = ref([])
+const catalogByModule = computed(() => Object.fromEntries(
+  moduleOptions.map(module => [module.key, catalog.value.filter(feature => feature.module === module.key)])
+))
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -128,12 +116,8 @@ const credentialError = ref('')
 const dialog = ref(false)
 const editing = ref(false)
 const passwordDialog = ref(false)
-const passwordError = ref('')
-const passwords = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
-const minOwnPasswordLength = computed(() => auth.user?.primaryAdmin ? 8 : 12)
-const validPassword = computed(() => passwords.currentPassword.length > 0 && passwords.newPassword.length >= minOwnPasswordLength.value
-  && passwords.newPassword === passwords.confirmPassword)
-const form = reactive({ phone: '', modules: {}, policyTransfer: false, uiManagement: false, adminPassword: '', superAdmin: false })
+const passwordSaving = ref(false)
+const form = reactive({ phone: '', modules: {}, features: [], adminPassword: '', superAdmin: false })
 let pending
 
 async function load() {
@@ -144,8 +128,14 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await getList(path, { signal })
-    if (!signal.aborted) rows.value = result
+    const [result, available] = await Promise.all([
+      getList(path, { signal }),
+      catalog.value.length ? catalog.value : getList(path + '/features', { signal })
+    ])
+    if (!signal.aborted) {
+      rows.value = result
+      catalog.value = available
+    }
   } catch (failure) {
     if (!signal.aborted) error.value = errorMessage(failure)
   } finally {
@@ -158,8 +148,7 @@ function edit(row) {
   Object.assign(form, {
     phone: row?.phone || '',
     modules: Object.fromEntries(moduleOptions.map(module => [module.key, row?.modules?.[module.key] === true])),
-    policyTransfer: row?.policyTransfer ?? false,
-    uiManagement: row?.uiManagement ?? false,
+    features: [...(row?.features || [])],
     adminPassword: '',
     superAdmin: row?.superAdmin === true
   })
@@ -173,9 +162,26 @@ function enabledModules(row) {
   return moduleOptions.filter(module => row.modules?.[module.key]).map(module => module.label).join('、') || '暂无授权'
 }
 
-function roleLabel(row) {
-  if (row.primaryAdmin) return '主超级管理员'
-  return row.superAdmin ? '超级管理员' : '管理员'
+function prerequisitesMet(feature) {
+  return feature.requires.every(key => form.features.includes(key))
+}
+
+function prerequisites(feature) {
+  return catalog.value.filter(option => feature.requires.includes(option.key)).map(option => option.label).join('、')
+}
+
+function removeUnavailable() {
+  const allowed = new Set()
+  for (const option of catalog.value) {
+    if (form.modules[option.module] && form.features.includes(option.key)
+        && option.requires.every(key => allowed.has(key))) allowed.add(option.key)
+  }
+  form.features = [...allowed]
+}
+
+function toggleFeature(feature, enabled) {
+  form.features = enabled ? [...form.features, feature.key] : form.features.filter(key => key !== feature.key)
+  removeUnavailable()
 }
 
 async function save() {
@@ -191,8 +197,7 @@ async function save() {
   try {
     await request.put(path + '/' + phone, {
       modules: form.modules,
-      policyTransfer: form.policyTransfer,
-      uiManagement: form.uiManagement,
+      features: form.features,
       adminPassword: password,
       superAdmin: form.superAdmin,
       createOnly: !editing.value
@@ -230,42 +235,22 @@ async function revoke(phone) {
   }
 }
 
-function resetPasswords() {
-  Object.assign(passwords, { currentPassword: '', newPassword: '', confirmPassword: '' })
-  passwordError.value = ''
-}
-
-function openPasswordDialog() {
-  resetPasswords()
-  passwordDialog.value = true
-}
-
-async function changePassword() {
-  if (!validPassword.value || saving.value) return
-  saving.value = true
-  passwordError.value = ''
-  try {
-    await request.put('/api/admin/auth/password', {
-      currentPassword: passwords.currentPassword,
-      newPassword: passwords.newPassword
-    })
-    resetPasswords()
-    passwordDialog.value = false
-    authClient.clearAuth()
-    ElMessage.success('密码已修改，请重新登录')
-    await router.replace({ name: 'Login', query: { redirect: route.fullPath } })
-  } catch (failure) {
-    passwordError.value = errorMessage(failure)
-  } finally {
-    saving.value = false
-  }
-}
-
 onMounted(load)
 onBeforeUnmount(() => pending?.abort())
 </script>
 
 <style scoped>
+.feature-groups { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 12px; }
+.feature-groups legend { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.feature-group { align-self: start; padding: 10px 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; }
+.feature-switches { list-style: none; margin: 7px 0 0; padding: 6px 0 0; border-top: 1px solid var(--el-border-color-lighter); }
+.feature-switches .module-switch { padding: 2px 0; gap: 10px; }
+.feature-switches .module-switch :deep(.el-switch) { flex-shrink: 0; }
+.feature-switches small, .fixed-permission { display: block; font-size: 12px; color: var(--el-text-color-secondary); }
+.fixed-permission { padding-top: 7px; }
+@media (max-width: 480px) {
+  .feature-groups { grid-template-columns: minmax(0, 1fr); }
+}
 .permission-page {
   min-width: 0;
 }

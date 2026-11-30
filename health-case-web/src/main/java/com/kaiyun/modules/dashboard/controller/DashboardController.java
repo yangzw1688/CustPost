@@ -2,6 +2,7 @@ package com.kaiyun.modules.dashboard.controller;
 
 import com.kaiyun.common.web.Result;
 import com.kaiyun.modules.auth.service.AdminPermissionService;
+import com.kaiyun.modules.auth.service.RequiresFeature;
 import lombok.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 
+import static com.kaiyun.modules.auth.service.AdminFeature.DASHBOARD_VIEW;
 import static com.kaiyun.modules.auth.service.AdminModules.DASHBOARD;
 
 @RestController
@@ -24,6 +26,7 @@ public class DashboardController {
     }
 
     @GetMapping("/summary")
+    @RequiresFeature(DASHBOARD_VIEW)
     public Result<Summary> summary(HttpServletRequest request) {
         permissions.requireModule(request, DASHBOARD);
         Summary summary = jdbc.queryForObject(
@@ -47,4 +50,3 @@ public class DashboardController {
         long policies;
     }
 }
-

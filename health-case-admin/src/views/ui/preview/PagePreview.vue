@@ -7,7 +7,6 @@
 </template>
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { adminUiImageUrl } from '@/utils/ui-image-url'
 import PageContent from './PageContent.vue'
 import NoticeDialog from './NoticeDialog.vue'
 import './preview-theme.css'
@@ -23,11 +22,7 @@ function receive(event) {
   const value = event.data.page
   if (!value?.document || !Array.isArray(value.document.blocks) || !/^#[0-9a-f]{6}$/i.test(value.document.primaryColor)) return
   noticeOpen.value = value.previewNotice === true
-  const banners = value.banners?.map(banner => ({
-    ...banner,
-    imageUrl: adminUiImageUrl(banner.imageUrl)
-  }))
-  page.value = { ...value, banners }
+  page.value = value
 }
 onMounted(() => {
   document.documentElement.classList.add('mobile-page-preview')

@@ -1,0 +1,35 @@
+import { onBeforeUnmount, ref } from 'vue'
+import request from '@/utils/request'
+
+export function useRemoteList(endpoint, invalidMessage, fallbackMessage) {
+  const items = ref([])
+  const loading = ref(false)
+  const error = ref('')
+  let controller
+
+  async function load() {
+    controller?.abort()
+    const current = new AbortController()
+    controller = current
+    loading.value = true
+    error.value = ''
+
+    try {
+      const { data } = await request.get(endpoint, { signal: current.signal })
+      if (current.signal.aborted) return false
+      if (!Array.isArray(data?.data)) throw new Error(invalidMessage)
+      items.value = data.data
+      return true
+    } catch (failure) {
+      if (!current.signal.aborted && failure?.code !== 'ERR_CANCELED') {
+        error.value = failure?.message || fallbackMessage
+      }
+      return false
+    } finally {
+      if (controller === current) loading.value = false
+    }
+  }
+
+  onBeforeUnmount(() => controller?.abort())
+  return { items, loading, error, load }
+}

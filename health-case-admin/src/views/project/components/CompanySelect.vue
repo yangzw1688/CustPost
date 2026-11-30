@@ -17,12 +17,8 @@ async function search(keyword = '') {
   controller?.abort()
   const current = new AbortController(); controller = current; loading.value = true; error.value = ''
   try {
-    const { data } = await request.get('/api/insurers', { params: { keyword, size: 50 }, signal: current.signal })
-    if (!current.signal.aborted) options.value = data.data.rows
-    if (props.modelValue && !options.value.some(item => item.id === props.modelValue)) {
-      const selected = await request.get('/api/insurers/' + props.modelValue, { signal: current.signal })
-      if (!current.signal.aborted) options.value.unshift(selected.data.data)
-    }
+    const { data } = await request.get('/api/insurers/options', { params: { keyword, size: 50, selected: props.modelValue }, signal: current.signal })
+    if (!current.signal.aborted) options.value = data.data
   } catch (failure) { if (!current.signal.aborted) error.value = errorMessage(failure) }
   finally { if (controller === current) loading.value = false }
 }

@@ -2,12 +2,17 @@ package com.kaiyun.modules.project.vo;
 
 import lombok.Data;
 import lombok.Value;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public final class ManagementViews {
-    private ManagementViews() { }
-    @Data public static class Company {
+    private ManagementViews() {
+    }
+
+    @Data
+    public static class Company {
         private Long id;
         private String code;
         private String name;
@@ -24,7 +29,9 @@ public final class ManagementViews {
         private LocalDateTime createTime;
         private LocalDateTime updateTime;
     }
-    @Data public static class Connection {
+
+    @Data
+    public static class Connection {
         private String environment;
         private String status;
         private String endpoint;
@@ -33,7 +40,15 @@ public final class ManagementViews {
         private Long version;
         private LocalDateTime updateTime;
     }
-    @Data public static class Project {
+
+    @Value
+    public static class CompanyDetails {
+        Company company;
+        List<Connection> connections;
+    }
+
+    @Data
+    public static class Project {
         private Long id;
         private String code;
         private String name;
@@ -52,14 +67,18 @@ public final class ManagementViews {
         private LocalDateTime createTime;
         private LocalDateTime updateTime;
     }
-    @Data public static class LinkedPolicy {
+
+    @Data
+    public static class LinkedPolicy {
         private Long id;
         private String policyNo;
         private String productName;
         private String insuredName;
         private String status;
     }
-    @Data public static class PushRecord {
+
+    @Data
+    public static class PushRecord {
         private Long caseId;
         private String taskId;
         private String projectName;
@@ -68,7 +87,9 @@ public final class ManagementViews {
         private String lastError;
         private LocalDateTime updatedAt;
     }
-    @Data public static class LinkedCase {
+
+    @Data
+    public static class LinkedCase {
         private Long id;
         private String name;
         private String caseTitle;
@@ -76,8 +97,10 @@ public final class ManagementViews {
         private String policyNo;
         private LocalDateTime createTime;
     }
+
     /** 仅供推送工作器使用，绝不作为管理接口响应返回。 */
-    @Value public static class DeliveryTarget {
+    @Value
+    public static class DeliveryTarget {
         String endpoint;
         String authorization;
         String routeIdentity;

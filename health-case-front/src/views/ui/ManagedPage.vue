@@ -39,6 +39,21 @@ const dismissalKey = computed(() => auth.user?.phone ? 'health-case:page-notice:
 const noticeSignature = computed(() => activeNotice.value ? JSON.stringify([activeNotice.value.title, activeNotice.value.message]) : '')
 const dismissed = new Map()
 let controller
+
+async function loadDefaultHome(current) {
+  if (!page.value) page.value = defaultHome
+  document.title = `${defaultHome.document.title} · 健康服务平台`
+  try {
+    const { data } = await request.get('/api/ui', { params: { slot: 'home_banner' }, signal: current.signal })
+    if (controller !== current || current.signal.aborted) return
+    if (!Array.isArray(data.data)) throw new Error('轮播配置格式不正确')
+    page.value = { ...defaultHome, banners: data.data }
+  } catch (err) {
+    if (controller !== current || current.signal.aborted) return
+    error.value = err.response?.data?.message || '首页轮播暂时无法加载'
+  }
+}
+
 async function load() {
   controller?.abort()
   const current = new AbortController()
@@ -55,8 +70,7 @@ async function load() {
     if (current.signal.aborted || controller !== current) return
     const missing = err.response?.status === 404 || err.response?.data?.code === 404
     if (slug.value === 'home' && missing) {
-      if (!page.value) page.value = defaultHome
-      document.title = `${page.value.document.title} · 健康服务平台`
+      await loadDefaultHome(current)
     } else {
       error.value = err.response?.data?.message || err.message || '页面暂时无法加载'
     }

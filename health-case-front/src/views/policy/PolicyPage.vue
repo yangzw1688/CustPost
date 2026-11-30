@@ -13,17 +13,15 @@
   <nav class="tab-bar" aria-label="底部导航"><RouterLink to="/" class="tab-item"><el-icon :size="23"><House /></el-icon><span>首页</span></RouterLink><RouterLink to="/mine" class="tab-item"><el-icon :size="23"><User /></el-icon><span>个人信息</span></RouterLink></nav></main>
 </template>
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ArrowLeft, ArrowRight, Search, Refresh, Warning, Tickets, House, User } from '@element-plus/icons-vue'
-import request from '@/utils/request'
-const policies = ref([])
-const loading = ref(false)
-const error = ref('')
+import { useRemoteList } from '@/composables/useRemoteList'
+
+const { items: policies, loading, error, load } = useRemoteList('/api/policy/mine', '保单数据格式异常', '请稍后重试')
 const keyword = ref('')
 const selected = ref(null)
 const page = ref(1)
 const pageSize = 8
-let controller
 const filtered = computed(() => policies.value.filter(item => `${item.productName || ''} ${item.policyNo || ''}`.toLowerCase().includes(keyword.value.trim().toLowerCase())))
 const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 watch(keyword, () => { page.value = 1 })
@@ -32,28 +30,10 @@ const statusText = status => ({ VALID: '保障中', ACTIVE: '保障中', EXPIRED
 const statusType = status => ({ VALID: 'success', ACTIVE: 'success', EXPIRED: 'info', CANCELLED: 'danger', PENDING: 'warning' }[status] || 'info')
 const money = value => value === null || value === undefined ? '—' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(Number(value))
 async function loadPolicies() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  error.value = ''
   selected.value = null
-  try {
-    const response = await request.get('/api/policy/mine', { signal: current.signal })
-    if (controller !== current || current.signal.aborted) return
-    if (!Array.isArray(response.data.data)) throw new Error('保单数据格式异常')
-    policies.value = response.data.data
-    page.value = 1
-  } catch (err) {
-    if (controller === current && !current.signal.aborted && err.code !== 'ERR_CANCELED') {
-      error.value = err.message || '请稍后重试'
-    }
-  } finally {
-    if (controller === current) loading.value = false
-  }
+  if (await load()) page.value = 1
 }
 onMounted(loadPolicies)
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 header {

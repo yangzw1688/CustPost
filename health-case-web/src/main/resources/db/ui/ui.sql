@@ -21,4 +21,4 @@ VALUES ('home-health', 'home_banner', '健康服务', '便捷、专业的健康�
 INSERT IGNORE INTO `ui` (`asset_key`, `slot`, `title`, `description`, `link_url`, `tone`, `sort_order`)
 VALUES ('home-claim', 'home_banner', '理赔服务', '快速提交资料，查询服务进度', '/service-record', 'blue', 2);
 INSERT IGNORE INTO `ui` (`asset_key`, `slot`, `title`, `description`, `link_url`, `tone`, `sort_order`)
-VALUES ('home-support', 'home_banner', '联系客服', '在线咨询，获取专业服务帮助', 'https://work.weixin.qq.com/kfid/kfcbca36d8d108da2db', 'green', 3);
+VALUES ('home-support', 'home_banner', '联系客服', '查看服务帮助', '/mine', 'green', 3);

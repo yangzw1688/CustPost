@@ -1,16 +1,14 @@
 # 数据库管理界面图片
 
-首页轮播现在由 MySQL 的 `ui` 表提供，图片文件复用现有华为云 OBS 私有桶存储。默认轮播尚未导入 OBS 时，首页使用随应用发布的 `/images/caringhealth.png`。管理员导入素材后，首页使用 OBS 签名链接。
+首页轮播的配置由 MySQL 的 `ui` 表提供，图片文件使用华为云 OBS 私有桶。默认轮播 `home-health` 使用 `app.ui.default-banner-object-key` 指定的云端图片；管理员为该轮播上传图片后，优先使用该轮播保存的对象键。
 
 ## 首次启用
 
 1. 在启动后端的环境中配置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`，以及现有的 `OBS_ENDPOINT`、`OBS_BUCKET`、`OBS_ACCESS_KEY`、`OBS_SECRET_KEY`。
-2. 配置 `UI_ADMIN_PHONES` 为允许维护界面内容的登录手机号，多人用英文逗号分隔。默认空列表，普通用户不能修改首页内容。本地调试可使用已配置的测试验证码。
+2. 为负责维护界面内容的管理员开启平台管理模块和用户端页面管理专项权限。
 3. 启动后端。默认 `UI_INITIALIZE_SCHEMA=true`，若当前数据库还没有 `ui` 表，会自动执行 `src/main/resources/db/ui/ui.sql`，创建表并初始化三条首页轮播配置。重启不会覆盖文案、排序和启停状态，也不会恢复已删除的轮播。如果数据库账号没有建表权限，请用数据库管理工具手动执行该 SQL，再设 `UI_INITIALIZE_SCHEMA=false`。
-4. 登录管理端，进入“平台管理 → 界面图片”，点击“导入原有首页图片”。后端把原图上传 OBS 并将对象键写入 `ui` 表。此操作可重复点击；已有图片时不会覆盖。
-5. 打开或刷新用户端首页，图片、文案和顺序均从接口读取。未导入图片时，默认轮播仍有渐变背景和文案。
-
-当前开发终端未提供数据库及 OBS 环境变量，因此代码验证没有连接实际数据库、执行远端建表或真实上传；以上步骤需要在配置相应环境后执行。
+4. 使用项目已有的 OBS 桶时，默认轮播图片自动通过签名链接加载。更换桶时，在新桶上传默认图片并设置 `UI_DEFAULT_BANNER_OBJECT_KEY` 为对应对象键。
+5. 打开或刷新用户端首页。即使首页布局尚未发布，也会读取数据库中的轮播。没有图片时使用渐变背景和文案。
 
 ## 表结构与访问方式
 
@@ -28,10 +26,9 @@
 | 接口 | 用途 | 权限 |
 | --- | --- | --- |
 | GET /api/ui?slot=home_banner | 启用的前端展示数据 | 已登录 |
-| GET /api/ui/manage?slot=home_banner | 管理列表，含停用项 | UI_ADMIN_PHONES |
-| POST /api/ui/save | multipart 配置及可选 file，id为空时新增 | UI_ADMIN_PHONES |
-| DELETE /api/ui/{id} | 删除配置 | UI_ADMIN_PHONES |
-| POST /api/ui/import-defaults | 导入原有首页图片 | UI_ADMIN_PHONES |
+| GET /api/ui/manage?slot=home_banner | 管理列表，含停用项 | 用户端页面管理 |
+| POST /api/ui/save | multipart 配置及可选 file，id为空时新增 | 用户端页面管理 |
+| DELETE /api/ui/{id} | 删除配置 | 用户端页面管理 |
 
 图片上传验证大小、MIME 和文件头；替换时数据库提交成功后再删除旧图。数据库回滚则清理新图，提交结果未知或 OBS 清理失败时保留对象并记录日志供核对。新图对象键使用 `ui/` 前缀，病例图片仍使用 `case/`，不会混用。
 

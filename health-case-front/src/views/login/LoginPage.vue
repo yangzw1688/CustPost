@@ -116,10 +116,30 @@ onBeforeUnmount(() => {
 .login-form { margin: 34px 0 0; }
 .form-field + .form-field { margin-top: 16px; }
 .form-field > label { display: block; margin-bottom: 8px; color: #34465d; font-size: 14px; font-weight: 600; }
-.form-item { min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid #e7edf3; border-radius: 10px; background: #f7f8fa; }
-.form-item:focus-within { border-color: var(--hc-primary); background: #fff; box-shadow: 0 0 0 3px #1677ff14; }
+.form-item {
+  --login-field-bg: #f7f8fa;
+  --login-field-text: #1d2129;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid #e7edf3;
+  border-radius: 10px;
+  background: var(--login-field-bg);
+}
+.form-item:focus-within {
+  --login-field-bg: #fff;
+  border-color: var(--hc-primary);
+  box-shadow: 0 0 0 3px #1677ff14;
+}
 .form-item > .el-icon { flex-shrink: 0; color: #61728a; font-size: 19px; }
-.form-item input { flex: 1; width: 0; padding: 0; border: 0; outline: none; min-height: 52px; background: transparent; color: #1d2129; font-size: 16px; }
+.form-item input { flex: 1; width: 0; padding: 0; border: 0; outline: none; min-height: 52px; background: transparent; color: var(--login-field-text); font-size: 16px; }
+.form-item input:is(:autofill, :-webkit-autofill) {
+  box-shadow: inset 0 0 0 100px var(--login-field-bg);
+  -webkit-text-fill-color: var(--login-field-text);
+  caret-color: var(--login-field-text);
+}
 .form-item input::placeholder { color: #78869a; }
 .code-btn { flex-shrink: 0; min-height: 44px; padding: 0; border: 0; background: transparent; color: #1264df; font-size: 12px; white-space: nowrap; }
 .code-btn:disabled { color: #6f7b8c; }

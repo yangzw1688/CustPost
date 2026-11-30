@@ -10,8 +10,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.sql.Timestamp;
+
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,7 +51,9 @@ public class CustomerUserService {
         return user;
     };
 
-    public CustomerUserService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public CustomerUserService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     /** 原子递增成功登录次数；发送验证码和登录失败不创建用户档案。 */
     @Transactional
@@ -65,14 +68,28 @@ public class CustomerUserService {
         query.validate();
         StringBuilder where = new StringBuilder(" WHERE " + VALID_PHONE);
         List<Object> args = new ArrayList<>();
-        if (!query.getPhone().isEmpty()) { where.append(" AND LOCATE(?, u.phone) > 0"); args.add(query.getPhone()); }
-        if ("LOGIN".equals(query.getSource())) where.append(" AND a.phone IS NOT NULL");
-        if ("BUSINESS".equals(query.getSource())) where.append(" AND a.phone IS NULL");
-        if (query.getFrom() != null) { where.append(" AND a.last_login_at >= ?"); args.add(Timestamp.valueOf(query.getFrom().atStartOfDay())); }
-        if (query.getTo() != null) { where.append(" AND a.last_login_at < ?"); args.add(Timestamp.valueOf(query.getTo().plusDays(1).atStartOfDay())); }
+        if (!query.getPhone().isEmpty()) {
+            where.append(" AND LOCATE(?, u.phone) > 0");
+            args.add(query.getPhone());
+        }
+        if ("LOGIN".equals(query.getSource())) {
+            where.append(" AND a.phone IS NOT NULL");
+        }
+        if ("BUSINESS".equals(query.getSource())) {
+            where.append(" AND a.phone IS NULL");
+        }
+        if (query.getFrom() != null) {
+            where.append(" AND a.last_login_at >= ?");
+            args.add(Timestamp.valueOf(query.getFrom().atStartOfDay()));
+        }
+        if (query.getTo() != null) {
+            where.append(" AND a.last_login_at < ?");
+            args.add(Timestamp.valueOf(query.getTo().plusDays(1).atStartOfDay()));
+        }
         long total = jdbc.queryForObject("SELECT COUNT(*)" + BASE + where, Long.class, args.toArray());
         int page = query.pageWithin(total);
-        args.add(query.getSize()); args.add((page - 1L) * query.getSize());
+        args.add(query.getSize());
+        args.add(query.offset(page));
         List<CustomerUserVO> rows = jdbc.query(COLUMNS + BASE + COUNTS + where
                 + " ORDER BY CASE WHEN a.last_login_at IS NULL THEN 1 ELSE 0 END, a.last_login_at DESC, u.phone ASC LIMIT ? OFFSET ?",
                 userMapper, args.toArray());
@@ -83,29 +100,38 @@ public class CustomerUserService {
     public CustomerUserVO detail(String phone) {
         validatePhone(phone);
         List<CustomerUserVO> rows = jdbc.query(COLUMNS + BASE + COUNTS + " WHERE u.phone = ?", userMapper, phone);
-        if (rows.isEmpty()) throw new BusinessException(404, "用户不存在");
+        if (rows.isEmpty()) {
+            throw new BusinessException(404, "用户不存在");
+        }
         return rows.get(0);
     }
 
     @Transactional(readOnly = true)
     public AdminListPage<UserPolicyVO> policies(String phone, UserQuery query) {
         requireExists(phone);
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM service_policy WHERE applicant_phone = ? OR insured_phone = ?", Long.class, phone, phone);
+        long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM service_policy WHERE applicant_phone = ? OR insured_phone = ?", Long.class, phone,
+                phone);
         int page = query.pageWithin(total);
-        List<UserPolicyVO> rows = jdbc.query("SELECT id, policy_no, product_name, applicant_name, insured_name, applicant_phone, "
-                + "insured_phone, status, start_date, end_date FROM service_policy WHERE applicant_phone = ? OR insured_phone = ? "
-                + "ORDER BY create_time DESC, id DESC LIMIT ? OFFSET ?", (row, index) -> {
-            UserPolicyVO value = new UserPolicyVO();
-            value.setId(row.getLong("id")); value.setPolicyNo(row.getString("policy_no"));
-            value.setProductName(row.getString("product_name")); value.setApplicantName(row.getString("applicant_name"));
-            value.setInsuredName(row.getString("insured_name")); value.setStatus(row.getString("status"));
-            boolean applicant = phone.equals(row.getString("applicant_phone"));
-            boolean insured = phone.equals(row.getString("insured_phone"));
-            value.setRelation(applicant && insured ? "投保人及被保险人" : applicant ? "投保人" : "被保险人");
-            Date start = row.getDate("start_date"), end = row.getDate("end_date");
-            value.setStartDate(start == null ? null : start.toLocalDate()); value.setEndDate(end == null ? null : end.toLocalDate());
-            return value;
-        }, phone, phone, query.getSize(), (page - 1L) * query.getSize());
+        List<UserPolicyVO> rows = jdbc
+                .query("SELECT id, policy_no, product_name, applicant_name, insured_name, applicant_phone, "
+                        + "insured_phone, status, start_date, end_date FROM service_policy WHERE applicant_phone = ? OR insured_phone = ? "
+                        + "ORDER BY create_time DESC, id DESC LIMIT ? OFFSET ?", (row, index) -> {
+                            UserPolicyVO value = new UserPolicyVO();
+                            value.setId(row.getLong("id"));
+                            value.setPolicyNo(row.getString("policy_no"));
+                            value.setProductName(row.getString("product_name"));
+                            value.setApplicantName(row.getString("applicant_name"));
+                            value.setInsuredName(row.getString("insured_name"));
+                            value.setStatus(row.getString("status"));
+                            boolean applicant = phone.equals(row.getString("applicant_phone"));
+                            boolean insured = phone.equals(row.getString("insured_phone"));
+                            value.setRelation(applicant && insured ? "投保人及被保险人" : applicant ? "投保人" : "被保险人");
+                            Date start = row.getDate("start_date"), end = row.getDate("end_date");
+                            value.setStartDate(start == null ? null : start.toLocalDate());
+                            value.setEndDate(end == null ? null : end.toLocalDate());
+                            return value;
+                        }, phone, phone, query.getSize(), query.offset(page));
         return new AdminListPage<>(page, total, rows);
     }
 
@@ -114,16 +140,22 @@ public class CustomerUserService {
         requireExists(phone);
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM service_record WHERE phone = ?", Long.class, phone);
         int page = query.pageWithin(total);
-        List<UserCaseVO> rows = jdbc.query("SELECT r.id, r.name, r.case_title, r.status, r.visit_date, r.create_time, p.policy_no "
-                + "FROM service_record r LEFT JOIN service_policy p ON p.id = r.policy_id WHERE r.phone = ? "
-                + "ORDER BY r.create_time DESC, r.id DESC LIMIT ? OFFSET ?", (row, index) -> {
-            UserCaseVO value = new UserCaseVO();
-            value.setId(row.getLong("id")); value.setName(row.getString("name")); value.setCaseTitle(row.getString("case_title"));
-            value.setStatus(row.getString("status")); value.setPolicyNo(row.getString("policy_no"));
-            Date visit = row.getDate("visit_date"); Timestamp created = row.getTimestamp("create_time");
-            value.setVisitDate(visit == null ? null : visit.toLocalDate()); value.setCreateTime(created == null ? null : created.toLocalDateTime());
-            return value;
-        }, phone, query.getSize(), (page - 1L) * query.getSize());
+        List<UserCaseVO> rows = jdbc
+                .query("SELECT r.id, r.name, r.case_title, r.status, r.visit_date, r.create_time, p.policy_no "
+                        + "FROM service_record r LEFT JOIN service_policy p ON p.id = r.policy_id WHERE r.phone = ? "
+                        + "ORDER BY r.create_time DESC, r.id DESC LIMIT ? OFFSET ?", (row, index) -> {
+                            UserCaseVO value = new UserCaseVO();
+                            value.setId(row.getLong("id"));
+                            value.setName(row.getString("name"));
+                            value.setCaseTitle(row.getString("case_title"));
+                            value.setStatus(row.getString("status"));
+                            value.setPolicyNo(row.getString("policy_no"));
+                            Date visit = row.getDate("visit_date");
+                            Timestamp created = row.getTimestamp("create_time");
+                            value.setVisitDate(visit == null ? null : visit.toLocalDate());
+                            value.setCreateTime(created == null ? null : created.toLocalDateTime());
+                            return value;
+                        }, phone, query.getSize(), query.offset(page));
         return new AdminListPage<>(page, total, rows);
     }
 
@@ -135,6 +167,8 @@ public class CustomerUserService {
     }
 
     private static void validatePhone(String phone) {
-        if (phone == null || !phone.matches("1[3-9][0-9]{9}")) throw new BusinessException(400, "用户手机号不正确");
+        if (phone == null || !phone.matches("1[3-9][0-9]{9}")) {
+            throw new BusinessException(400, "用户手机号不正确");
+        }
     }
 }

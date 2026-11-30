@@ -39,7 +39,7 @@
       >
 
         <!-- 数据统计 -->
-        <el-menu-item v-if="canAccess('dashboard')" index="/dashboard">
+        <el-menu-item v-if="canOpen('/dashboard')" index="/dashboard">
           <el-icon>
             <DataAnalysis />
           </el-icon>
@@ -50,7 +50,7 @@
 
 
         <!-- 案件管理 -->
-        <el-sub-menu v-if="canAccess('cases')" index="case">
+        <el-sub-menu v-if="hasMenu('case')" index="case">
           <template #title>
             <el-icon>
               <Document />
@@ -58,31 +58,31 @@
             <span>案件管理</span>
           </template>
 
-          <el-menu-item index="/case/list">
+          <el-menu-item v-if="canOpen('/case/list')" index="/case/list">
             案件列表
           </el-menu-item>
 
-          <el-menu-item index="/case/query">
+          <el-menu-item v-if="canOpen('/case/query')" index="/case/query">
             综合查询
           </el-menu-item>
 
-          <el-menu-item index="/case/maintain">
+          <el-menu-item v-if="canOpen('/case/maintain')" index="/case/maintain">
             案件维护
           </el-menu-item>
 
-          <el-menu-item index="/case/payee-review">
+          <el-menu-item v-if="canOpen('/case/payee-review')" index="/case/payee-review">
             领款人审核
           </el-menu-item>
 
-          <el-menu-item index="/case/claim-push">
+          <el-menu-item v-if="canOpen('/case/claim-push')" index="/case/claim-push">
             赔案推送
           </el-menu-item>
 
-          <el-menu-item index="/case/claim-image">
+          <el-menu-item v-if="canOpen('/case/claim-image')" index="/case/claim-image">
             理赔影像
           </el-menu-item>
 
-          <el-menu-item index="/case/caring-claim">
+          <el-menu-item v-if="canOpen('/case/caring-claim')" index="/case/caring-claim">
             理赔
           </el-menu-item>
 
@@ -92,28 +92,31 @@
 
 
         <!-- 保单管理 -->
-        <el-sub-menu v-if="canAccess('policy')" index="policy">
+        <el-sub-menu v-if="hasMenu('policy')" index="policy">
           <template #title>
             <el-icon><Document /></el-icon>
             <span>保单管理</span>
           </template>
 
-          <el-menu-item index="/policy/list">
+          <el-menu-item v-if="canOpen('/policy/list')" index="/policy/list">
             保单列表
           </el-menu-item>
+          <el-menu-item v-if="canOpen('/policy/query')" index="/policy/query">保单查询</el-menu-item>
+          <el-menu-item v-if="canOpen('/policy/maintain')" index="/policy/maintain">保单维护</el-menu-item>
+          <el-menu-item v-if="canOpen('/policy/audit')" index="/policy/audit">保单审核</el-menu-item>
 
-          <el-menu-item v-if="canAccess('policyTransfer')" index="/policy/transfer">
+          <el-menu-item v-if="canOpen('/policy/transfer')" index="/policy/transfer">
             保单导入与导出
           </el-menu-item>
 
-          <el-menu-item index="/policy/operation-log">
+          <el-menu-item v-if="canOpen('/policy/operation-log')" index="/policy/operation-log">
             保单操作记录
           </el-menu-item>
         </el-sub-menu>
 
 
         <!-- 项目管理 -->
-        <el-sub-menu v-if="canAccess('project')" index="project">
+        <el-sub-menu v-if="hasMenu('project')" index="project">
           <template #title>
             <el-icon>
               <Folder />
@@ -121,17 +124,17 @@
             <span>项目管理</span>
           </template>
 
-          <el-menu-item index="/project/list">
+          <el-menu-item v-if="canOpen('/project/list')" index="/project/list">
             项目列表
           </el-menu-item>
 
-          <el-menu-item index="/project/insurers">
+          <el-menu-item v-if="canOpen('/project/insurers')" index="/project/insurers">
             保险公司管理
           </el-menu-item>
         </el-sub-menu>
 
         <!-- 平台管理 -->
-        <el-sub-menu v-if="canAccess('platform')" index="platform">
+        <el-sub-menu v-if="hasMenu('platform')" index="platform">
           <template #title>
             <el-icon>
               <Setting />
@@ -139,24 +142,24 @@
             <span>平台管理</span>
           </template>
 
-          <el-menu-item index="/platform/list">
+          <el-menu-item v-if="canOpen('/platform/list')" index="/platform/list">
             平台列表
           </el-menu-item>
 
-          <el-menu-item index="/platform/role">
+          <el-menu-item v-if="canOpen('/platform/role')" index="/platform/role">
             角色管理
           </el-menu-item>
 
-          <el-menu-item v-if="canAccess('superAdmin')" index="/platform/permission">
+          <el-menu-item v-if="canOpen('/platform/permission')" index="/platform/permission">
             权限管理
           </el-menu-item>
-          <el-menu-item v-if="canAccess('uiManagement')" index="/platform/ui">用户端页面</el-menu-item>
-          <el-menu-item v-if="canAccess('uiManagement')" index="/platform/ui-images">素材管理</el-menu-item>
-          <el-menu-item index="/platform/operation-log">平台操作日志</el-menu-item>
+          <el-menu-item v-if="canOpen('/platform/ui')" index="/platform/ui">用户端页面</el-menu-item>
+          <el-menu-item v-if="canOpen('/platform/ui-images')" index="/platform/ui-images">素材管理</el-menu-item>
+          <el-menu-item v-if="canOpen('/platform/operation-log')" index="/platform/operation-log">平台操作日志</el-menu-item>
         </el-sub-menu>
 
         <!-- 用户中心 -->
-        <el-sub-menu v-if="canAccess('users')" index="user">
+        <el-sub-menu v-if="hasMenu('user')" index="user">
           <template #title>
             <el-icon>
               <User />
@@ -164,7 +167,7 @@
             <span>用户中心</span>
           </template>
 
-          <el-menu-item index="/user/list">
+          <el-menu-item v-if="canOpen('/user/list')" index="/user/list">
             用户列表
           </el-menu-item>
 
@@ -223,14 +226,7 @@
         <!-- 右侧 -->
         <div class="header-right">
 
-          <!-- 通知 -->
-          <button type="button" class="header-action" aria-label="通知" @click="$message.info('暂无可用的通知服务')">
-            <el-badge :value="0" :hidden="true">
-              <el-icon :size="20">
-                <Bell />
-              </el-icon>
-            </el-badge>
-          </button>
+          <AdminTasks />
 
           <!-- 用户 -->
           <el-dropdown
@@ -246,11 +242,11 @@
 
               <div class="user-detail">
                 <span class="username">
-                  管理员
+                  {{ accountPhone }}
                 </span>
 
                 <span class="user-role">
-                  系统管理员
+                  {{ accountRole }}
                 </span>
               </div>
 
@@ -264,14 +260,14 @@
 
               <el-dropdown-menu>
 
-                <el-dropdown-item v-if="canAccess('users')" command="profile">
+                <el-dropdown-item command="profile">
                   <el-icon>
                     <User />
                   </el-icon>
                   个人信息
                 </el-dropdown-item>
 
-                <el-dropdown-item v-if="canAccess('users')" command="password">
+                <el-dropdown-item v-if="canAccess('superAdmin')" command="password">
                   <el-icon>
                     <Lock />
                   </el-icon>
@@ -310,8 +306,10 @@
 
 
 <script>
-import { authClient, logout } from '@/utils/auth'
-import { canAccess } from '@/utils/permissions'
+import AdminTasks from '@/components/AdminTasks.vue'
+import { auth, authClient, logout } from '@/utils/auth'
+import { maskPhone } from '@/utils/format'
+import { adminRoleLabel, canAccess } from '@/utils/permissions'
 import {
   DataAnalysis,
   Document,
@@ -320,7 +318,6 @@ import {
   User,
   Expand,
   Fold,
-  Bell,
   ArrowDown,
   Lock,
   Close,
@@ -331,6 +328,7 @@ export default {
   name: 'AdminLayout',
 
   components: {
+    AdminTasks,
     DataAnalysis,
     Document,
     Folder,
@@ -338,7 +336,6 @@ export default {
     User,
     Expand,
     Fold,
-    Bell,
     ArrowDown,
     Lock,
     Close,
@@ -384,6 +381,8 @@ export default {
   },
 
   computed: {
+    accountPhone() { return maskPhone(auth.user?.phone) },
+    accountRole() { return adminRoleLabel(auth.user) },
     navigationExpanded() {
       return this.isCompact ? this.mobileMenuOpen : !this.isCollapse
     },
@@ -400,6 +399,7 @@ export default {
       const path = this.$route.path
       return path.startsWith('/case/detail/') ? '/case/list'
           : path.startsWith('/policy/detail/') ? '/policy/list'
+          : path === '/policy/my-changes' ? '/policy/maintain'
           : path.startsWith('/user/detail/') || path === '/user/detail' ? '/user/list'
           : path.startsWith('/project/insurer/') || path === '/project/insurer' ? '/project/insurers'
           : path.startsWith('/project/config') ? '/project/list' : path
@@ -409,66 +409,20 @@ export default {
      * 当前页面标题
      */
     currentTitle() {
-      const titleMap = {
-        // 数据统计
-        '/dashboard': '数据统计',
-
-        // 案件管理
-        '/case/list': '案件列表',
-        '/case/query': '综合查询',
-        '/case/maintain': '案件维护',
-        '/case/payee-review': '领款人审核',
-        '/case/claim-push': '赔案推送',
-        '/case/claim-image': '理赔影像',
-        '/case/caring-claim': '理赔',
-
-        // 保单管理
-        '/policy/list': '保单管理',
-        '/policy/transfer': '保单导入与导出',
-        '/policy/operation-log': '保单操作记录',
-
-        // 项目管理
-        '/project/list': '项目列表',
-        '/project/config': '项目配置',
-
-        // 平台管理
-        '/platform/list': '平台列表',
-        '/platform/role': '角色管理',
-        '/platform/permission': '权限管理',
-        '/platform/ui': '用户端页面',
-        '/platform/ui-images': '素材管理',
-        '/platform/operation-log': '平台操作日志',
-
-        // 用户中心
-        '/user/list': '用户列表',
-        '/user/detail': '用户详情',
-        '/user/profile': '个人信息',
-        '/user/password': '修改密码'
-      }
-
-      // 处理详情页这种带 :id 的动态路由
-      const path = this.$route.path
-
-      if (path.startsWith('/case/detail/')) {
-        return '案件详情'
-      }
-
-      if (path.startsWith('/policy/detail/')) {
-        return '保单详情'
-      }
-
-      if (path.startsWith('/user/detail/')) return '用户详情'
-      if (path.startsWith('/project/insurer')) return path === '/project/insurers' ? '保险公司管理' : '保险公司详情'
-      if (path.startsWith('/project/config')) return '项目资料'
-
-      if (path.startsWith('/user/detail/')) return '用户详情'
-
-      return titleMap[path] || '数据统计'
+      return this.$route.meta.title || '数据统计'
     }
   },
 
   methods: {
     canAccess,
+    canOpen(path) {
+      return canAccess(this.$router.resolve(path).meta.permission)
+    },
+    hasMenu(group) {
+      return this.$router.getRoutes().some(route => route.path.startsWith('/' + group + '/')
+        && !route.meta.hidden && route.meta.permission && !['ProjectConfig', 'UserProfile', 'UserPassword'].includes(route.name)
+        && canAccess(route.meta.permission))
+    },
     updateViewport() {
       this.isCompact = this.viewportQuery.matches
       this.mobileMenuOpen = false

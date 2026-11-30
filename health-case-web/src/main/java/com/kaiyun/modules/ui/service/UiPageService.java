@@ -76,7 +76,7 @@ public class UiPageService {
         UiPageValidator.validate(document, true);
         publishedPages.requirePublishedTargets(published, slug, document);
         Set<Long> imageIds = UiPublishedPages.imageIds(document);
-        if (images.pageImages(imageIds).size() != imageIds.size()) throw new BusinessException(400, "页面引用的图片不存在、未上传或已停用，请重新选择");
+        if (!images.hasAllPageImages(imageIds)) throw new BusinessException(400, "页面引用的图片不存在、未上传或已停用，请重新选择");
         jdbc.update("UPDATE ui_page SET published_json = ?, version = version + 1, published_version = version + 1, "
                 + "updated_at = CURRENT_TIMESTAMP WHERE slug = ?", encode(document), slug);
         return detail(slug);

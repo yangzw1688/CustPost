@@ -23,10 +23,23 @@ const payoutFormat = new Intl.NumberFormat('zh-CN', { style: 'currency', currenc
 export function formatPayout(value) { return payoutFormat.format(Number(value)) }
 export function maskPhone(value) { return value ? String(value).replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2') : '—' }
 export function formatDateTime(value) { return value ? String(value).replace('T', ' ').substring(0, 16) : '—' }
+
+export const policyStatuses = [
+  { value: 'PENDING', label: '待生效', type: 'warning' },
+  { value: 'ACTIVE', label: '生效中', type: 'success' },
+  { value: 'EXPIRED', label: '已到期', type: 'info' },
+  { value: 'CANCELLED', label: '已取消', type: 'danger' }
+]
+
+export function policyStatusInfo(value) {
+  return policyStatuses.find(item => item.value === value) || { label: value || '未设置', type: 'info' }
+}
+
 const policyOperationLabels = {
   CREATE: '新增保单',
   UPDATE: '修改保单',
   STATUS_CHANGE: '状态变更',
+  CHANGE_REQUEST: '提交变更',
   AUDIT: '审核',
   DELETE: '删除保单'
 }

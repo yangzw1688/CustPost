@@ -9,7 +9,7 @@
         <el-table-column prop="relation" label="与该账号的关系" min-width="155" />
         <el-table-column prop="applicantName" label="投保人" width="120" />
         <el-table-column prop="insuredName" label="被保险人" width="120" />
-        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="policyStatus(row.status).type">{{ policyStatus(row.status).label }}</el-tag></template></el-table-column>
+        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="policyStatusInfo(row.status).type">{{ policyStatusInfo(row.status).label }}</el-tag></template></el-table-column>
         <el-table-column label="保障期间" min-width="220"><template #default="{ row }">{{ row.startDate || '—' }} 至 {{ row.endDate || '—' }}</template></el-table-column>
       </template>
       <template v-else>
@@ -29,43 +29,24 @@
 </template>
 <script setup>
 /* global defineProps */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
-import { statusInfo } from '@/utils/format'
+import request from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
+import { policyStatusInfo, statusInfo } from '@/utils/format'
 
 const props = defineProps({ phone: { type: String, required: true }, kind: { type: String, required: true } })
 const router = useRouter()
 const isPolicy = computed(() => props.kind === 'policies')
-const rows = ref([]), total = ref(0), page = ref(1), size = ref(5), loading = ref(false), loadError = ref('')
-let controller
-const policyStates = {
-  ACTIVE: { label: '生效中', type: 'success' }, PENDING: { label: '待生效', type: 'warning' },
-  EXPIRED: { label: '已失效', type: 'info' }, CANCELLED: { label: '已取消', type: 'danger' }
-}
-const policyStatus = value => policyStates[value] || { label: value || '未设置', type: 'info' }
-async function load() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  loadError.value = ''
-  try {
-    const { data } = await request.get('/api/users/' + encodeURIComponent(props.phone) + '/' + props.kind,
-      { params: { page: page.value, size: size.value }, signal: current.signal })
-    if (current.signal.aborted) return
-    if (!Array.isArray(data.data?.rows) || !Number.isFinite(data.data.total)) throw new Error('关联记录格式不正确')
-    rows.value = data.data.rows; total.value = data.data.total; page.value = data.data.page
-  } catch (error) {
-    if (!current.signal.aborted) { rows.value = []; total.value = 0; loadError.value = errorMessage(error) }
-  } finally { if (controller === current) loading.value = false }
-}
+const size = ref(5)
+const { rows, total, page, loading, error: loadError, load } = usePagedList((page, signal) =>
+  request.get('/api/users/' + encodeURIComponent(props.phone) + '/' + props.kind,
+    { params: { page, size: size.value }, signal }), { invalidMessage: '关联记录格式不正确' })
 function changePage(value) { if (value !== page.value) { page.value = value; load() } }
 function changeSize(value) { size.value = value; page.value = 1; load() }
 function openRecord(id) { router.push({ name: isPolicy.value ? 'PolicyDetail' : 'CaseDetail', params: { id } }) }
 watch(() => [props.phone, props.kind], () => { page.value = 1; load() }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .relation-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; }

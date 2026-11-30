@@ -77,8 +77,8 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         // 联系电话由会话确定，保单选择与后续服务记录使用同一个归属手机号。
         dto.setPhone(loginPhone);
         LocalDate visitDate = ServiceRecordValidator.validateForm(dto);
-        policies.requireOwnedPolicy(dto.getPolicyId(), loginPhone);
-        projects.validateSubmission(dto.getPolicyId());
+        Long projectId = policies.lockOwnedPolicyProject(dto.getPolicyId(), loginPhone);
+        if (projectId != null) projects.requireActive(projectId);
         List<String> extensions = ServiceRecordValidator.validateAttachments(files);
         Long existing = submissionKeys.reserve(dto.getRequestId(), dto, visitDate, files);
         if (existing != null) return existing;
@@ -169,7 +169,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     public AdminListPage<AdminServiceRecordListVO> adminPage(AdminListQuery query) {
         long total = serviceRecordMapper.countAdminPage(query);
         int page = query.pageWithin(total);
-        return new AdminListPage<>(page, total, serviceRecordMapper.selectAdminPage(query, (page - 1L) * query.getSize()));
+        return new AdminListPage<>(page, total, serviceRecordMapper.selectAdminPage(query, query.offset(page)));
     }
 
     @Override
@@ -180,7 +180,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         }
         long total = serviceRecordMapper.countPaidCases(query);
         int page = query.pageWithin(total);
-        return new AdminListPage<>(page, total, serviceRecordMapper.selectPaidCases(query, (page - 1L) * query.getSize()));
+        return new AdminListPage<>(page, total, serviceRecordMapper.selectPaidCases(query, query.offset(page)));
     }
 
     @Override
@@ -223,6 +223,12 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     @Override
     @Transactional(readOnly = true)
     public ServiceRecordDetailVO getDetail(Long id, String phone) {
+        return getDetail(id, phone, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ServiceRecordDetailVO getDetail(Long id, String phone, boolean includeAttachments) {
         if (id == null || id <= 0) throw new BusinessException(400, "案件编号不正确");
         ServiceRecordDetailVO detail = serviceRecordMapper.selectDetailById(id);
         if (detail == null || (phone != null && !phone.equals(detail.getPhone()))) {
@@ -236,7 +242,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
                 detail.setInsurerName(project.getInsurerName());
             }
         }
-        detail.setImages(listAttachments(id));
+        detail.setImages(includeAttachments ? listAttachments(id) : java.util.Collections.emptyList());
         return detail;
     }
 

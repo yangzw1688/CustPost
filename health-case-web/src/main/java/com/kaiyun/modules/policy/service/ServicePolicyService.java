@@ -20,7 +20,7 @@ public interface ServicePolicyService {
 
     List<MyPolicyVO> listForPhone(String phone);
 
-    void requireOwnedPolicy(Long id, String phone);
+    Long lockOwnedPolicyProject(Long id, String phone);
 
     /**
      * 查询保单详情

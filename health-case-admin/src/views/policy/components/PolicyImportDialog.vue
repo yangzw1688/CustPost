@@ -79,7 +79,7 @@
           <el-table-column prop="productName" label="保险产品" min-width="120" show-overflow-tooltip />
           <el-table-column prop="insuredName" label="被保人" min-width="100" />
           <el-table-column label="状态" width="90">
-            <template #default="{ row }">{{ statusLabels[row.status] }}</template>
+            <template #default="{ row }">{{ policyStatusInfo(row.status).label }}</template>
           </el-table-column>
         </el-table>
       </template>
@@ -101,6 +101,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { policyStatusInfo } from '@/utils/format'
 import request, { errorMessage } from '@/utils/request'
 
 const props = defineProps({ modelValue: Boolean })
@@ -132,7 +133,6 @@ async function loadProjects() {
 }
 onMounted(loadProjects)
 
-const statusLabels = { ACTIVE: '生效中', PENDING: '待生效', EXPIRED: '已到期', CANCELLED: '已取消' }
 const busy = computed(() => Boolean(action.value))
 const saving = computed(() => action.value === 'save')
 const canPreview = computed(() => columns.value.length > 0 && fields.value

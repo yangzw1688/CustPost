@@ -53,6 +53,7 @@ public interface ServiceRecordService {
      * @return 案件详情
      */
     ServiceRecordDetailVO getDetail(Long id, String phone);
+    ServiceRecordDetailVO getDetail(Long id, String phone, boolean includeAttachments);
 
     void updateProgress(Long id, CaseProgressUpdate input, String operator);
     void review(Long id, CaseReviewInput input, String operator);

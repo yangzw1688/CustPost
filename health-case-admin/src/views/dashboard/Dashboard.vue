@@ -16,7 +16,7 @@
       </li>
     </ul>
 
-    <el-card v-if="canAccess('cases')" class="management-surface" shadow="never">
+    <el-card v-if="canAccess('CASE_VIEW')" class="management-surface" shadow="never">
       <div class="management-table-heading">
         <h2>最近提交</h2>
         <el-button type="primary" link @click="router.push({ name: 'CaseList' })">查看全部</el-button>
@@ -47,11 +47,11 @@ import { canAccess } from '@/utils/permissions'
 import { caseStatusInfo, formatDateTime } from '@/utils/format'
 const router = useRouter()
 const counts = [
-  { key: 'total', title: '全部案件', icon: Document, tone: 'teal', permission: 'cases', action: '查看案件', target: { name: 'CaseList' } },
-  { key: 'pending', title: '待审核', icon: Clock, tone: 'amber', permission: 'cases', action: '进入审核', target: { name: 'PayeeReview' } },
-  { key: 'processing', title: '处理中', icon: Loading, tone: 'blue', permission: 'cases', action: '维护进度', target: { name: 'CaseMaintain', query: { status: 'PROCESSING' } } },
-  { key: 'completed', title: '已完成', icon: CircleCheck, tone: 'green', permission: 'cases', action: '查看完成记录', target: { name: 'CaseList', query: { status: 'COMPLETED' } } },
-  { key: 'policies', title: '登记保单', icon: Tickets, tone: 'blue', permission: 'policy', action: '查看保单', target: { name: 'PolicyList' } }
+  { key: 'total', title: '全部案件', icon: Document, tone: 'teal', permission: 'CASE_VIEW', action: '查看案件', target: { name: 'CaseList' } },
+  { key: 'pending', title: '待审核', icon: Clock, tone: 'amber', permission: 'CASE_REVIEW', action: '进入审核', target: { name: 'PayeeReview' } },
+  { key: 'processing', title: '处理中', icon: Loading, tone: 'blue', permission: ['CASE_MAINTAIN', 'CASE_PAY'], action: '维护进度', target: { name: 'CaseMaintain', query: { status: 'PROCESSING' } } },
+  { key: 'completed', title: '已完成', icon: CircleCheck, tone: 'green', permission: 'CASE_VIEW', action: '查看完成记录', target: { name: 'CaseList', query: { status: 'COMPLETED' } } },
+  { key: 'policies', title: '登记保单', icon: Tickets, tone: 'blue', permission: 'POLICY_VIEW', action: '查看保单', target: { name: 'PolicyList' } }
 ]
 const totals = ref({})
 const recent = ref([])
@@ -92,7 +92,7 @@ function load() {
   controller = new AbortController()
   const { signal } = controller
   loadSummary(signal)
-  if (canAccess('cases')) loadRecent(signal)
+  if (canAccess('CASE_VIEW')) loadRecent(signal)
   else loadingRecent.value = false
 }
 onMounted(load)

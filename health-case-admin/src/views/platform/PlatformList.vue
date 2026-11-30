@@ -58,11 +58,11 @@ const groups = [
     title: '用户端内容',
     entries: [
       {
-        route: 'UserPages', permission: 'uiManagement', icon: Monitor, tone: 'teal',
+        route: 'UserPages', permission: 'UI_PAGES', icon: Monitor, tone: 'teal',
         title: '用户端页面', description: '编辑页面模块、预览内容和发布更新。'
       },
       {
-        route: 'UiImages', permission: 'uiManagement', icon: Picture, tone: 'blue',
+        route: 'UiImages', permission: 'UI_ASSETS', icon: Picture, tone: 'blue',
         title: '首页轮播', description: '维护轮播图片、跳转地址和显示顺序。'
       }
     ]
@@ -72,7 +72,7 @@ const groups = [
     title: '系统管理',
     entries: [
       {
-        route: 'RoleList', permission: 'platform', icon: UserFilled, tone: 'blue',
+        route: 'RoleList', permission: 'PLATFORM_ROLES', icon: UserFilled, tone: 'blue',
         title: '角色管理', description: '查看管理员角色及对应的授权范围。'
       },
       {
@@ -80,7 +80,7 @@ const groups = [
         title: '权限管理', description: '为管理员分配业务模块和专项权限。'
       },
       {
-        route: 'OperationLog', permission: 'platform', icon: Document, tone: 'teal',
+        route: 'OperationLog', permission: 'PLATFORM_LOG', icon: Document, tone: 'teal',
         title: '平台操作日志', description: '按操作人、业务模块和执行结果查询记录。'
       }
     ]

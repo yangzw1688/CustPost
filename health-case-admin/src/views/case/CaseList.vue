@@ -113,10 +113,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import request from '@/utils/request'
+import { usePagedList } from '@/composables/usePagedList'
 import { caseStatuses, caseStatusInfo, formatDateTime, maskPhone } from '@/utils/format'
 import { listQuery, readListFilters, readPage, readText } from '@/utils/list-filters'
 import CaseActions from './components/CaseActions.vue'
@@ -138,41 +139,13 @@ const description = computed(() => ({
 })[route.name])
 
 const form = reactive({ caseTitle: '', name: '', phone: '', policyNo: '', status: '', dates: undefined })
-const rows = ref([])
-const page = ref(1)
 const size = ref(10)
-const total = ref(0)
-const loading = ref(false)
-const error = ref('')
 const editing = ref(null)
-let controller
 let applied = {}
-
-async function load() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await request.get('/api/service-record/page', {
-      params: { ...applied, page: page.value, size: size.value, reviewPending: reviewing.value },
-      signal: current.signal
-    })
-    if (current.signal.aborted) return
-    const result = data.data
-    rows.value = result.rows
-    total.value = result.total
-    page.value = result.page
-  } catch (failure) {
-    if (current.signal.aborted) return
-    rows.value = []
-    total.value = 0
-    error.value = errorMessage(failure)
-  } finally {
-    if (!current.signal.aborted) loading.value = false
-  }
-}
+const { rows, page, total, loading, error, load, cancel, clear } = usePagedList((page, signal) =>
+  request.get('/api/service-record/page', {
+    params: { ...applied, page, size: size.value, reviewPending: reviewing.value, workbench: maintaining.value ? 'maintain' : undefined }, signal
+  }))
 
 function changeQuery({ page, size, ...filters }) {
   const target = { name: route.name, query: listQuery(filters, page, size) }
@@ -198,7 +171,7 @@ function edit(kind, record) { editing.value = { kind, record } }
 function reloadAfterEdit() { editing.value = null; return load() }
 
 watch(() => [route.name, route.query], ([name, query]) => {
-  controller?.abort()
+  cancel()
   if (!listRoutes.includes(name)) return
   const { status, from, to } = readListFilters(query, caseStates)
   applied = {
@@ -210,12 +183,10 @@ watch(() => [route.name, route.query], ([name, query]) => {
   page.value = readPage(query.page)
   const requestedSize = readPage(query.size)
   size.value = pageSizes.includes(requestedSize) ? requestedSize : 10
-  rows.value = []
-  total.value = 0
+  clear()
   editing.value = null
   load()
 }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>

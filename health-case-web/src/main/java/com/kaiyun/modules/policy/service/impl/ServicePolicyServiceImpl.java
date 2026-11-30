@@ -58,7 +58,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
                 ServicePolicy::getInsuredName, ServicePolicy::getApplicantName, ServicePolicy::getPremium,
                 ServicePolicy::getStatus, ServicePolicy::getStartDate, ServicePolicy::getEndDate, ServicePolicy::getCreateTime)
                 .orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId)
-                .last("LIMIT " + query.getSize() + " OFFSET " + ((page - 1L) * query.getSize()));
+                .last("LIMIT " + query.getSize() + " OFFSET " + query.offset(page));
         return new AdminListPage<>(page, total, servicePolicyMapper.selectList(criteria));
     }
 
@@ -73,11 +73,17 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
     }
 
     @Override
-    public void requireOwnedPolicy(Long id, String phone) {
+    public Long lockOwnedPolicyProject(Long id, String phone) {
         if (id == null || id <= 0) throw new BusinessException(400, "请选择本人的保单");
-        if (servicePolicyMapper.selectCount(forPhone(phone).eq(ServicePolicy::getId, id)) == 0) {
+        // 病例提交持有保单行锁，防止此时更改所属项目。
+        ServicePolicy policy = servicePolicyMapper.selectOne(forPhone(phone)
+                .eq(ServicePolicy::getId, id)
+                .select(ServicePolicy::getId, ServicePolicy::getProjectId)
+                .last("FOR UPDATE"));
+        if (policy == null) {
             throw new BusinessException(400, "所选保单不可用，请从我的保单中重新选择");
         }
+        return policy.getProjectId();
     }
 
     private LambdaQueryWrapper<ServicePolicy> forPhone(String phone) {

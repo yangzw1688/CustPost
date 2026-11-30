@@ -2,44 +2,146 @@ package com.kaiyun.modules.project.controller;
 
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.common.web.Result;
-import com.kaiyun.infrastructure.logging.*;
+import com.kaiyun.infrastructure.logging.AuditAction;
+import com.kaiyun.infrastructure.logging.Audited;
+import com.kaiyun.infrastructure.logging.PlatformOperationLog;
 import com.kaiyun.modules.auth.service.AdminPermissionService;
-import com.kaiyun.modules.project.dto.ManagementInputs.*;
+import com.kaiyun.modules.auth.service.RequiresFeature;
+import com.kaiyun.modules.project.dto.ManagementInputs.CompanyInput;
+import com.kaiyun.modules.project.dto.ManagementInputs.ConnectionInput;
 import com.kaiyun.modules.project.dto.ManagementQuery;
 import com.kaiyun.modules.project.service.InsuranceCompanyService;
-import com.kaiyun.modules.project.vo.ManagementViews.*;
-import org.springframework.web.bind.annotation.*;
-import javax.servlet.http.HttpServletRequest;
+import com.kaiyun.modules.project.vo.ManagementViews.Company;
+import com.kaiyun.modules.project.vo.ManagementViews.CompanyDetails;
+import com.kaiyun.modules.project.vo.ManagementViews.Connection;
+import com.kaiyun.modules.project.vo.ManagementViews.PushRecord;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import static com.kaiyun.modules.auth.service.AdminModules.*;
+import java.util.stream.Collectors;
+import javax.servlet.http.HttpServletRequest;
+
+import static com.kaiyun.modules.auth.service.AdminFeature.INSURER_CONNECTION;
+import static com.kaiyun.modules.auth.service.AdminFeature.INSURER_EDIT;
+import static com.kaiyun.modules.auth.service.AdminFeature.INSURER_PUSH_HISTORY;
+import static com.kaiyun.modules.auth.service.AdminFeature.INSURER_VIEW;
+import static com.kaiyun.modules.auth.service.AdminFeature.PROJECT_VIEW;
+import static com.kaiyun.modules.auth.service.AdminModules.CASES;
+import static com.kaiyun.modules.auth.service.AdminModules.PROJECT;
 
 @RestController
 @RequestMapping("/api/insurers")
 public class InsuranceCompanyController {
     private final InsuranceCompanyService service;
     private final AdminPermissionService permissions;
-    public InsuranceCompanyController(InsuranceCompanyService service,AdminPermissionService permissions){this.service=service;this.permissions=permissions;}
-    @GetMapping public Result<AdminListPage<Company>> page(ManagementQuery query,HttpServletRequest request){permissions.requireModule(request,PROJECT);return Result.success(service.page(query));}
-    @GetMapping("/{id}") public Result<Company> detail(@PathVariable long id,HttpServletRequest request){permissions.requireModule(request,PROJECT);return Result.success(service.detail(id));}
-    @PostMapping @Audited(AuditAction.INSURER_SAVE)
-    public Result<Company> create(@RequestBody CompanyInput input,HttpServletRequest request){return save(null,input,request);}
-    @PutMapping("/{id}") @Audited(AuditAction.INSURER_SAVE)
-    public Result<Company> update(@PathVariable long id,@RequestBody CompanyInput input,HttpServletRequest request){return save(id,input,request);}
-    private Result<Company> save(Long id,CompanyInput input,HttpServletRequest request){
-        permissions.requireModule(request,PROJECT);Company value=service.save(id,input);
-        PlatformOperationLog.result(request,"保险公司/"+value.getId()+"/资料",value.getVersion(),null);
-        PlatformOperationLog.details(request,"启用="+value.isEnabled()+"；生效环境="+value.getActiveEnvironment());
+
+    public InsuranceCompanyController(InsuranceCompanyService service, AdminPermissionService permissions) {
+        this.service = service;
+        this.permissions = permissions;
+    }
+
+    @RequiresFeature(INSURER_VIEW)
+    @GetMapping
+    public Result<AdminListPage<Company>> page(ManagementQuery query, HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        return Result.success(service.page(query));
+    }
+
+    @RequiresFeature(INSURER_VIEW)
+    @GetMapping("/{id}")
+    public Result<Company> detail(@PathVariable long id, HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        return Result.success(service.detail(id));
+    }
+
+    @GetMapping("/{id}/details")
+    @RequiresFeature(INSURER_VIEW)
+    public Result<CompanyDetails> details(@PathVariable long id, HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        return Result.success(permissions.hasFeature(request, INSURER_CONNECTION) ? service.details(id)
+                : new CompanyDetails(service.detail(id), Collections.emptyList()));
+    }
+
+    @GetMapping("/options")
+    @RequiresFeature(PROJECT_VIEW)
+    public Result<List<CompanyOption>> options(ManagementQuery query,
+            @RequestParam(name = "selected", required = false) Long selected) {
+        List<CompanyOption> options = service.page(query).getRows().stream()
+                .map(company -> new CompanyOption(company.getId(), company.getCode(), company.getName()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (selected != null && options.stream().noneMatch(option -> selected.equals(option.getId()))) {
+            Company company = service.detail(selected);
+            options.add(0, new CompanyOption(company.getId(), company.getCode(), company.getName()));
+        }
+        return Result.success(options);
+    }
+
+    @PostMapping
+    @Audited(AuditAction.INSURER_SAVE)
+    @RequiresFeature(INSURER_EDIT)
+    public Result<Company> create(@RequestBody CompanyInput input, HttpServletRequest request) {
+        return save(null, input, request);
+    }
+
+    @PutMapping("/{id}")
+    @Audited(AuditAction.INSURER_SAVE)
+    @RequiresFeature(INSURER_EDIT)
+    public Result<Company> update(@PathVariable long id, @RequestBody CompanyInput input, HttpServletRequest request) {
+        return save(id, input, request);
+    }
+
+    private Result<Company> save(Long id, CompanyInput input, HttpServletRequest request) {
+        if (!permissions.hasFeature(request, INSURER_CONNECTION)) {
+            input.setActiveEnvironment(id == null ? "TEST" : service.detail(id).getActiveEnvironment());
+        }
+        Company value = service.save(id, input);
+        PlatformOperationLog.result(request, "保险公司/" + value.getId() + "/资料", value.getVersion(), null);
+        PlatformOperationLog.details(request, "启用=" + value.isEnabled() + "；生效环境=" + value.getActiveEnvironment());
         return Result.success(value);
     }
-    @GetMapping("/{id}/connections") public Result<List<Connection>> connections(@PathVariable long id,HttpServletRequest request){permissions.requireModule(request,PROJECT);return Result.success(service.connections(id));}
-    @PutMapping("/{id}/connections/{environment}") @Audited(AuditAction.INSURER_CONNECTION)
-    public Result<Connection> connection(@PathVariable long id,@PathVariable String environment,@RequestBody ConnectionInput input,HttpServletRequest request){
-        permissions.requireModule(request,PROJECT);Connection value=service.saveConnection(id,environment,input);
-        PlatformOperationLog.result(request,"保险公司/"+id+"/"+environment,value.getVersion(),null);
-        PlatformOperationLog.details(request,"对接状态="+value.getStatus()+"；鉴权方式="+value.getAuthType()+"；已配置令牌="+value.isTokenConfigured());
+
+    @lombok.Value
+    public static class CompanyOption {
+        Long id;
+        String code;
+        String name;
+    }
+
+    @RequiresFeature(INSURER_CONNECTION)
+    @GetMapping("/{id}/connections")
+    public Result<List<Connection>> connections(@PathVariable long id, HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        return Result.success(service.connections(id));
+    }
+
+    @PutMapping("/{id}/connections/{environment}")
+    @Audited(AuditAction.INSURER_CONNECTION)
+    @RequiresFeature(INSURER_CONNECTION)
+    public Result<Connection> connection(@PathVariable long id, @PathVariable String environment,
+            @RequestBody ConnectionInput input, HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        Connection value = service.saveConnection(id, environment, input);
+        PlatformOperationLog.result(request, "保险公司/" + id + "/" + environment, value.getVersion(), null);
+        PlatformOperationLog.details(request,
+                "对接状态=" + value.getStatus() + "；鉴权方式=" + value.getAuthType() + "；已配置令牌=" + value.isTokenConfigured());
         return Result.success(value);
     }
-    @GetMapping("/{id}/push-records") public Result<AdminListPage<PushRecord>> pushes(@PathVariable long id,ManagementQuery query,HttpServletRequest request){
-        permissions.requireModule(request,PROJECT);permissions.requireModule(request,CASES);return Result.success(service.pushRecords(id,query));
+
+    @RequiresFeature(INSURER_PUSH_HISTORY)
+    @GetMapping("/{id}/push-records")
+    public Result<AdminListPage<PushRecord>> pushes(@PathVariable long id, ManagementQuery query,
+            HttpServletRequest request) {
+        permissions.requireModule(request, PROJECT);
+        permissions.requireModule(request, CASES);
+        return Result.success(service.pushRecords(id, query));
     }
 }

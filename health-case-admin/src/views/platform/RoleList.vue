@@ -12,10 +12,10 @@
 
     <section v-if="currentRole" class="role-summary" aria-labelledby="current-role-heading">
       <div class="role-identity">
-        <el-icon class="role-icon" aria-hidden="true"><component :is="roles[currentRole].icon" /></el-icon>
+        <el-icon class="role-icon" aria-hidden="true"><component :is="roleIcons[currentRole]" /></el-icon>
         <div>
           <h2 id="current-role-heading">当前账号</h2>
-          <strong>{{ roles[currentRole].title }}</strong>
+          <strong>{{ adminRoleLabels[currentRole] }}</strong>
         </div>
       </div>
       <dl class="role-grants">
@@ -46,15 +46,15 @@
         <thead>
           <tr>
             <th scope="col">权限项目</th>
-            <th v-for="(role, key) in roles" :key="key" scope="col" :class="{ 'active-role': key === currentRole }">
-              {{ role.title }}
+            <th v-for="(label, key) in adminRoleLabels" :key="key" scope="col" :class="{ 'active-role': key === currentRole }">
+              {{ label }}
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in permissionRows" :key="row.label">
             <th scope="row">{{ row.label }}</th>
-            <td v-for="(_, key) in roles" :key="key" :class="{ 'active-role': key === currentRole }">{{ row[key] }}</td>
+            <td v-for="(_, key) in adminRoleLabels" :key="key" :class="{ 'active-role': key === currentRole }">{{ row[key] }}</td>
           </tr>
         </tbody>
       </table>
@@ -67,13 +67,9 @@
 import { computed } from 'vue'
 import { ArrowRight, Key, Lock, UserFilled } from '@element-plus/icons-vue'
 import { auth } from '@/utils/auth'
-import { canAccess, moduleOptions } from '@/utils/permissions'
+import { adminRoleKey, adminRoleLabels, canAccess, moduleOptions } from '@/utils/permissions'
 
-const roles = {
-  primary: { title: '主超级管理员', icon: Key },
-  super: { title: '超级管理员', icon: Lock },
-  admin: { title: '管理员', icon: UserFilled }
-}
+const roleIcons = { primary: Key, super: Lock, admin: UserFilled }
 
 const permissionRows = [
   { label: '业务模块', primary: '全部模块', super: '全部模块', admin: '按账号授权' },
@@ -84,15 +80,16 @@ const permissionRows = [
 ]
 
 const extraPermissions = [
-  { key: 'policyTransfer', label: '保单导入与导出' },
-  { key: 'uiManagement', label: '用户端页面管理' }
+  { key: 'POLICY_MAINTAIN', label: '提交保单变更' },
+  { key: 'POLICY_REVIEW', label: '审核保单变更' },
+  { key: 'POLICY_IMPORT', label: '导入保单' },
+  { key: 'POLICY_EXPORT', label: '导出保单' },
+  { key: 'UI_PAGES', label: '编辑用户端页面' },
+  { key: 'UI_PUBLISH', label: '发布用户端页面' },
+  { key: 'UI_ASSETS', label: '管理图片素材' }
 ]
 
-const currentRole = computed(() => {
-  if (!auth.user) return null
-  if (!canAccess('superAdmin')) return 'admin'
-  return auth.user.primaryAdmin ? 'primary' : 'super'
-})
+const currentRole = computed(() => adminRoleKey(auth.user))
 const grantedModules = computed(() => moduleOptions.filter(module => canAccess(module.key)))
 const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(grant.key)))
 </script>
