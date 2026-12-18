@@ -17,6 +17,7 @@ public class WebResourceConfig implements WebMvcConfigurer {
         this.uploadPath = uploadPath;
     }
 
+    /** 注册两端页面的静态资源及历史本地附件的独立访问路径。 */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/**")

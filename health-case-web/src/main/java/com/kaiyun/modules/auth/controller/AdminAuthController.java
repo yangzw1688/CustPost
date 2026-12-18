@@ -29,6 +29,7 @@ public class AdminAuthController {
         this.permissions = permissions;
     }
 
+    /** 验证管理员密码并轮换会话标识，返回账号角色、模块及功能授权，供管理端初始化会话。 */
     @PostMapping("/login")
     @Audited(AuditAction.ADMIN_LOGIN)
     public Result<Grant> login(@RequestBody LoginRequest input, HttpServletRequest request, HttpServletResponse response) {
@@ -41,12 +42,14 @@ public class AdminAuthController {
         return Result.success(admin);
     }
 
+    /** 读取当前管理员的有效授权。账号被撤销或密码已变更时，原会话会失效。 */
     @GetMapping("/me")
     public Result<Grant> me(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         return Result.success(permissions.requireAdmin(request));
     }
 
+    /** 清除当前会话中的管理员身份及登录审计上下文。允许对已退出的会话重复调用。 */
     @PostMapping("/logout")
     @Audited(AuditAction.ADMIN_LOGOUT)
     public Result<Void> logout(HttpServletRequest request, HttpServletResponse response) {
@@ -60,6 +63,7 @@ public class AdminAuthController {
         return Result.success();
     }
 
+    /** 校验当前密码并修改当前超级管理员的密码，成功后结束此次管理端登录。 */
     @PutMapping("/password")
     @Audited(AuditAction.ADMIN_PASSWORD)
     public Result<Void> changePassword(@RequestBody PasswordChange input, HttpServletRequest request) {

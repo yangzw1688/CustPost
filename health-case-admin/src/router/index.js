@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { canAccess } from '@/utils/permissions'
 import { authClient } from '@/utils/auth'
 import { onUnauthorized } from '@/utils/request'
-import { installAuthGuard } from '@/shared/auth/auth-client.mjs'
+import { installAuthGuard } from '@shared/auth/auth-client.mjs'
 
 import AdminLayout from '@/layout/AdminLayout.vue'
 
@@ -175,6 +175,13 @@ const routes = [
             }
           },
 
+          {
+            path: 'settlement',
+            name: 'SettlementReconciliation',
+            component: () => import('@/views/case/SettlementReconciliation.vue'),
+            meta: { permission: 'CASE_SETTLEMENT_RECONCILE', title: '赔付账单核对' }
+          },
+
           // 案件详情，不显示左侧菜单
           {
             path: 'detail/:id',
@@ -246,6 +253,13 @@ const routes = [
             name: 'PolicyTransfer',
             component: () => import('@/views/policy/PolicyTransfer.vue'),
             meta: { title: '保单导入与导出', permission: ['POLICY_IMPORT','POLICY_EXPORT'] }
+          },
+          {
+            path: 'partner-transfer',
+            alias: 'partner-bindings',
+            name: 'PartnerPolicyBindings',
+            component: () => import('@/views/policy/PartnerPolicyTransfer.vue'),
+            meta: { title: '合作保单传递', permission: ['POLICY_PARTNER_BIND', 'POLICY_PARTNER_EXPORT'] }
           },
 
           {
@@ -464,6 +478,7 @@ const menuRoutes = {
     'PolicyMaintain',
     'PolicyAudit',
     'PolicyTransfer',
+    'PartnerPolicyBindings',
     'PolicyOperationLog'
   ],
   'project': [

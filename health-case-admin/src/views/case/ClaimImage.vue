@@ -98,7 +98,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Document, Picture, Refresh, Search } from '@element-plus/icons-vue'
-import { isPdfAttachment } from '@/shared/files/case-files.mjs'
+import { isPdfAttachment } from '@shared/files/case-files.mjs'
 import { formatDateTime } from '@/utils/format'
 import { errorMessage, getList } from '@/utils/request'
 

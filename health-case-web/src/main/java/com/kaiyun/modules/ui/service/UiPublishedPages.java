@@ -1,6 +1,5 @@
 package com.kaiyun.modules.ui.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.modules.ui.dto.UiPageDocument;
@@ -28,18 +27,21 @@ final class UiPublishedPages {
         this.json = json;
     }
 
-    // 调用方在事务内按统一顺序锁定页面，避免发布与下线、素材停用相互穿插。
+    /** 在事务内按标识顺序锁定页面记录，并返回已发布内容，串行化发布、下线和素材停用。 */
     Map<String, UiPageDocument> lockPublishedPages() {
         return jdbc.query("SELECT slug, published_json FROM ui_page ORDER BY slug FOR UPDATE", rows -> {
             Map<String, UiPageDocument> pages = new LinkedHashMap<>();
             while (rows.next()) {
                 String published = rows.getString("published_json");
-                if (published != null) pages.put(rows.getString("slug"), parse(published));
+                if (published != null) {
+                    pages.put(rows.getString("slug"), UiPageDocumentCodec.read(json, published, "已发布页面配置读取失败"));
+                }
             }
             return pages;
         });
     }
 
+    /** 发布前校验启用模块中的站内页面链接目标。允许链接到页面自身。 */
     void requirePublishedTargets(Map<String, UiPageDocument> pages, String slug, UiPageDocument document) {
         for (String target : pageTargets(document)) {
             if (!slug.equals(target) && !pages.containsKey(target)) {
@@ -48,6 +50,7 @@ final class UiPublishedPages {
         }
     }
 
+    /** 检查其他已发布页面的启用模块有无指向该页面的链接。 */
     void requireUnreferencedPage(String slug) {
         for (Map.Entry<String, UiPageDocument> page : lockPublishedPages().entrySet()) {
             if (!slug.equals(page.getKey()) && pageTargets(page.getValue()).contains(slug)) {
@@ -56,17 +59,20 @@ final class UiPublishedPages {
         }
     }
 
+    /** 检查已发布页面的启用图片模块是否仍引用指定素材。 */
     void requireUnreferencedImage(Long imageId) {
         for (Map.Entry<String, UiPageDocument> page : lockPublishedPages().entrySet()) {
             if (imageIds(page.getValue()).contains(imageId)) throw referenced(page.getKey(), "图片素材");
         }
     }
 
+    /** 收集文档中启用图片模块实际引用的素材编号。 */
     static Set<Long> imageIds(UiPageDocument document) {
         return document.getBlocks().stream().filter(block -> Boolean.TRUE.equals(block.getEnabled()) && "image".equals(block.getType())
                 && block.getImageId() != null).map(UiPageDocument.Block::getImageId).collect(Collectors.toSet());
     }
 
+    /** 从启用入口、按钮和图片模块的链接中提取受管理页面标识。 */
     private Set<String> pageTargets(UiPageDocument document) {
         return document.getBlocks().stream().filter(block -> Boolean.TRUE.equals(block.getEnabled()))
                 .flatMap(block -> {
@@ -78,6 +84,7 @@ final class UiPublishedPages {
                 }).map(this::managedPageSlug).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
+    /** 从规范化后的站内页面路径解析可识别的页面标识。 */
     private String managedPageSlug(String url) {
         if (url == null || !url.startsWith("/") || url.startsWith("//")) return null;
         try {
@@ -86,11 +93,6 @@ final class UiPublishedPages {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private UiPageDocument parse(String value) {
-        try { return json.readValue(value, UiPageDocument.class); }
-        catch (JsonProcessingException error) { throw new IllegalStateException("已发布页面配置读取失败", error); }
     }
 
     private BusinessException referenced(String slug, String label) {

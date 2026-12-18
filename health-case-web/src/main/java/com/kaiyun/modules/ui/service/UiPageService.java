@@ -31,6 +31,7 @@ public class UiPageService {
         this.publishedPages = publishedPages;
     }
 
+    /** 返回页面摘要和版本，首页置顶，其余页面按更新时间倒序。 */
     public List<Summary> list() {
         return jdbc.query("SELECT slug, title, version, published_version, updated_at FROM ui_page "
                         + "ORDER BY CASE WHEN slug = 'home' THEN 0 ELSE 1 END, updated_at DESC, slug",
@@ -38,11 +39,13 @@ public class UiPageService {
                         row.getTimestamp(5).toLocalDateTime()));
     }
 
+    /** 读取草稿和发布版本号，供管理端编辑器使用。 */
     public Detail detail(String slug) {
         PageRow page = require(slug, false);
         return new Detail(slug, page.version, page.publishedVersion, document(page.draft));
     }
 
+    /** 校验新页面标识和文档结构，保存初始草稿。 */
     @Transactional
     public Detail create(String slug, UiPageDocument document) {
         UiPageValidator.slug(slug);
@@ -54,6 +57,7 @@ public class UiPageService {
         return detail(slug);
     }
 
+    /** 按原版本条件写入草稿并递增版本。并发编辑时返回版本冲突。 */
     @Transactional
     public Detail save(String slug, Long version, UiPageDocument document) {
         UiPageValidator.slug(slug);
@@ -65,6 +69,7 @@ public class UiPageService {
         return detail(slug);
     }
 
+    /** 锁定相关页面后校验草稿版本、内容以及链接和图片素材，再保存发布快照。 */
     @Transactional
     public Detail publish(String slug, Long version) {
         UiPageValidator.slug(slug);
@@ -82,6 +87,7 @@ public class UiPageService {
         return detail(slug);
     }
 
+    /** 清除指定页面的发布快照，保留草稿。保护首页及其他发布页面的模块链接目标。 */
     @Transactional
     public Detail unpublish(String slug, Long version) {
         UiPageValidator.slug(slug);
@@ -93,6 +99,7 @@ public class UiPageService {
         return detail(slug);
     }
 
+    /** 按版本删除页面。保护首页及其他发布页面的模块链接目标。 */
     @Transactional
     public void delete(String slug, Long version) {
         UiPageValidator.slug(slug);
@@ -102,6 +109,7 @@ public class UiPageService {
         if (jdbc.update("DELETE FROM ui_page WHERE slug = ? AND version = ?", slug, version) != 1) throw conflict();
     }
 
+    /** 仅返回发布快照，并解析启用的图片模块和轮播所需素材。 */
     @Transactional(readOnly = true)
     public Published content(String slug) {
         PageRow row = require(slug, false);
@@ -114,6 +122,7 @@ public class UiPageService {
                 hasBanner ? images.list("home_banner", false) : Collections.emptyList());
     }
 
+    /** 按标识读取页面快照，写入流程可同时申请行锁。 */
     private PageRow require(String slug, boolean lock) {
         UiPageValidator.slug(slug);
         List<PageRow> rows = jdbc.query("SELECT draft_json, published_json, version, published_version FROM ui_page WHERE slug = ?"
@@ -123,16 +132,18 @@ public class UiPageService {
         return rows.get(0);
     }
 
+    /** 将数据库中的页面配置解析为供校验和渲染使用的文档。 */
     private UiPageDocument document(String value) {
-        try { return json.readValue(value, UiPageDocument.class); }
-        catch (JsonProcessingException error) { throw new IllegalStateException("页面配置读取失败", error); }
+        return UiPageDocumentCodec.read(json, value, "页面配置读取失败");
     }
 
+    /** 将校验后的页面文档编码为 JSON 快照。 */
     private String encode(UiPageDocument value) {
         try { return json.writeValueAsString(value); }
         catch (JsonProcessingException error) { throw new IllegalStateException("页面配置保存失败", error); }
     }
 
+    /** 校验写入操作提交的版本号。 */
     private void version(Long version) {
         if (version == null || version < 1) throw new BusinessException(400, "请提供页面版本号");
     }

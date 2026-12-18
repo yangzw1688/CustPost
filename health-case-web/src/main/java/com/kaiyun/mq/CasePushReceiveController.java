@@ -23,6 +23,14 @@ class CasePushReceiveController {
         this.receiver = receiver;
     }
 
+    /**
+     * 接收内部赔案通知。校验令牌以及请求头与请求体中任务编号的一致性，入库后返回受理结果。
+     *
+     * @param authorization 接收方配置的 Bearer 令牌
+     * @param idempotencyKey 与请求体任务编号一致的幂等标识
+     * @param body 包含任务编号与案件编号的通知对象
+     * @return 已成功持久化或同一任务已被受理
+     */
     @PostMapping(PATH)
     public Result<Void> receive(@RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,

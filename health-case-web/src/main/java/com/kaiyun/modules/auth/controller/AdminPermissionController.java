@@ -26,11 +26,13 @@ public class AdminPermissionController {
         this.permissions = permissions;
     }
 
+    /** 供超级管理员查看管理员账号与有效权限，包括主超级管理员的固定授权。 */
     @GetMapping
     public Result<List<AdminPermissionService.Grant>> list(HttpServletRequest request) {
         return Result.success(permissions.list(request));
     }
 
+    /** 返回功能开关目录及前置权限，供管理端构建权限编辑表单。 */
     @GetMapping("/features")
     public Result<List<FeatureOption>> features(HttpServletRequest request) {
         permissions.requireAdmin(request);
@@ -40,6 +42,7 @@ public class AdminPermissionController {
                 .collect(Collectors.toList()));
     }
 
+    /** 按手机号创建或更新管理员账号，处理模块与子权限开关，并记录授权操作。 */
     @PutMapping("/{phone}")
     @Audited(AuditAction.ADMIN_GRANT)
     public Result<Void> grant(@PathVariable String phone, @RequestBody GrantRequest input, HttpServletRequest request) {
@@ -58,6 +61,7 @@ public class AdminPermissionController {
         return Result.success();
     }
 
+    /** 撤销指定管理员账号，后续请求将无法继续使用该账号的会话。 */
     @DeleteMapping("/{phone}")
     @Audited(AuditAction.ADMIN_REVOKE)
     public Result<Void> revoke(@PathVariable String phone, HttpServletRequest request) {

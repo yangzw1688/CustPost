@@ -3,6 +3,8 @@ package com.kaiyun.modules.policy.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kaiyun.common.exception.BusinessException;
+import com.kaiyun.common.web.ExcelWorkbookReader;
+import com.kaiyun.common.validation.MobilePhone;
 import com.kaiyun.modules.policy.entity.ServicePolicy;
 import com.kaiyun.modules.policy.entity.ServicePolicyOperationLog;
 import com.kaiyun.modules.policy.mapper.ServicePolicyMapper;
@@ -17,16 +19,13 @@ import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellReference;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,14 +40,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.kaiyun.modules.policy.service.PolicyImportField.*;
 
 @Service
 public class PolicyImportService {
-    private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
     private static final int MAX_ROWS = 1000;
     private static final int MAX_COLUMNS = 100;
     private static final int PREVIEW_ROWS = 20;
@@ -73,8 +70,9 @@ public class PolicyImportService {
         this.projects = projects;
     }
 
+    /** 读取工作簿的工作表和表头，并为已识别的列推荐业务字段。 */
     public Columns columns(MultipartFile file, int sheetNumber, int headerRow) {
-        return readWorkbook(file, workbook -> {
+        return ExcelWorkbookReader.read(file, workbook -> {
             Sheet sheet = sheet(workbook, sheetNumber, headerRow);
             DataFormatter formatter = new DataFormatter(Locale.ROOT);
             Row header = sheet.getRow(headerRow - 1);
@@ -106,6 +104,7 @@ public class PolicyImportService {
         });
     }
 
+    /** 校验列映射和数据行，返回有限样例、错误明细与统计结果。 */
     public Preview preview(MultipartFile file, int sheetNumber, int headerRow, String mapping) {
         Batch batch = parse(file, sheetNumber, headerRow, mapping);
         List<PreviewRow> sample = batch.rows.stream().limit(PREVIEW_ROWS)
@@ -116,6 +115,7 @@ public class PolicyImportService {
                 .collect(Collectors.toList()), sample);
     }
 
+    /** 重新解析文件，在同一事务内保存所有合法保单及其创建日志。 */
     @Transactional
     public int save(MultipartFile file, int sheetNumber, int headerRow, String mapping, String operator, Long projectId) {
         if (projectId != null) projects.lockActive(projectId);
@@ -143,9 +143,10 @@ public class PolicyImportService {
         return batch.rows.size();
     }
 
+    /** 按列映射读取工作表，校验单行字段、文件内重复保单号和数据库冲突。 */
     private Batch parse(MultipartFile file, int sheetNumber, int headerRow, String rawMapping) {
         Map<PolicyImportField, Integer> mapping = mapping(rawMapping);
-        Batch batch = readWorkbook(file, workbook -> {
+        Batch batch = ExcelWorkbookReader.read(file, workbook -> {
             Sheet sheet = sheet(workbook, sheetNumber, headerRow);
             Row header = sheet.getRow(headerRow - 1);
             if (header == null || header.getLastCellNum() < 1) throw invalid("选定的表头行没有列");
@@ -193,6 +194,7 @@ public class PolicyImportService {
         return batch;
     }
 
+    /** 解析并校验业务字段到 Excel 列的映射，识别缺少必填字段或重复使用的列。 */
     private Map<PolicyImportField, Integer> mapping(String value) {
         if (value.length() > 2000) throw invalid("列映射格式不正确");
         Map<String, Integer> submitted;
@@ -216,6 +218,7 @@ public class PolicyImportService {
         return result;
     }
 
+    /** 读取指定字段的单元格值，控制公式处理并保留业务编号的文本格式。 */
     private static String cellValue(Cell cell, PolicyImportField field, DataFormatter formatter) {
         if (cell == null || cell.getCellType() == CellType.BLANK) return "";
         if (cell.getCellType() == CellType.FORMULA || cell.getCellType() == CellType.ERROR) {
@@ -234,6 +237,7 @@ public class PolicyImportService {
         return formatter.formatCellValue(cell).trim();
     }
 
+    /** 将通过映射的单行数据转换为保单对象，校验保障起止日期。 */
     private static ServicePolicy toPolicy(Map<PolicyImportField, String> data) {
         ServicePolicy policy = new ServicePolicy();
         policy.setPolicyNo(text(data, POLICY_NO, 64));
@@ -250,8 +254,9 @@ public class PolicyImportService {
         policy.setPremium(premium(text(data, PREMIUM, 30)));
         policy.setStartDate(date(text(data, START_DATE, 20), START_DATE));
         policy.setEndDate(date(text(data, END_DATE, 20), END_DATE));
-        if (policy.getStartDate() != null && policy.getEndDate() != null
-                && policy.getEndDate().isBefore(policy.getStartDate())) throw invalid("失效日期不能早于生效日期");
+        if (PolicyDates.isInvalidPeriod(policy.getStartDate(), policy.getEndDate())) {
+            throw invalid("失效日期不能早于生效日期");
+        }
         return policy;
     }
 
@@ -265,12 +270,14 @@ public class PolicyImportService {
         return value;
     }
 
+    /** 读取可选手机号字段，并检查已有值的号码格式。 */
     private static String phone(Map<PolicyImportField, String> data, PolicyImportField field) {
         String phone = text(data, field, 30);
-        if (phone != null && !phone.matches("1[3-9][0-9]{9}")) throw invalid(field.getLabel() + "须为 11 位手机号");
+        if (phone != null && !MobilePhone.isValid(phone)) throw invalid(field.getLabel() + "须为 11 位手机号");
         return phone;
     }
 
+    /** 将 Excel 支持的状态名称和别名转换为统一的保单状态。 */
     private static String status(String value) {
         switch (value.toUpperCase(Locale.ROOT)) {
             case "ACTIVE": case "VALID": case "生效中": case "保障中": case "有效": case "已生效": return "ACTIVE";
@@ -281,41 +288,33 @@ public class PolicyImportService {
         }
     }
 
+    /** 将可选保费转换成金额，校验数值格式和有效范围。 */
     private static BigDecimal premium(String value) {
         if (value == null) return null;
         if (!value.matches("[0-9]{1,10}(\\.[0-9]{1,2})?")) throw invalid("保费须为非负金额，最多两位小数");
         return new BigDecimal(value);
     }
 
+    /** 按受支持的日期格式读取保障日期，并检查数据库日期范围。 */
     private static LocalDate date(String value, PolicyImportField field) {
         if (value == null) return null;
         try {
             LocalDate date = LocalDate.parse(value.replace('/', '-'), TEXT_DATE);
-            if (date.getYear() >= 1000 && date.getYear() <= 9999) return date;
+            if (!PolicyDates.isOutsideStorageRange(date)) return date;
         } catch (java.time.format.DateTimeParseException ignored) {
             // 统一返回行号和字段提示。
         }
         throw invalid(field.getLabel() + "须为有效日期（YYYY-MM-DD）");
     }
 
+    /** 将前端从 1 开始的工作表编号及表头行转换为有效的工作表位置。 */
     private static Sheet sheet(Workbook workbook, int sheetNumber, int headerRow) {
         if (sheetNumber < 1 || sheetNumber > workbook.getNumberOfSheets()) throw invalid("请选择文件中的工作表");
         if (headerRow < 1 || headerRow > MAX_ROWS) throw invalid("表头行须在第 1 至 " + MAX_ROWS + " 行");
         return workbook.getSheetAt(sheetNumber - 1);
     }
 
-    private static <T> T readWorkbook(MultipartFile file, Function<Workbook, T> read) {
-        if (file.isEmpty() || file.getSize() > MAX_FILE_SIZE) throw invalid("请选择不超过 5 MB 的 Excel 文件");
-        try (InputStream input = new BufferedInputStream(file.getInputStream());
-                Workbook workbook = WorkbookFactory.create(input)) {
-            return read.apply(workbook);
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (IOException | RuntimeException exception) {
-            throw invalid("无法读取 Excel 文件，请检查文件格式、内容或是否加密");
-        }
-    }
-
+    /** 将业务错误关联到原始 Excel 行号，便于修改后重新上传。 */
     private static String rowError(int row, String message) {
         return "第 " + row + " 行：" + message;
     }

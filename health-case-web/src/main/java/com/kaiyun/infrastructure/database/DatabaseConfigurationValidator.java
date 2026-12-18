@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 /** 在创建连接池和启动 Web 服务前检查配置，避免把未替换的占位符交给驱动。 */
 public class DatabaseConfigurationValidator implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+    /** 在应用启动早期检查有效数据源配置，并按本地或 Nacos 配置方式给出缺项提示。 */
     @Override
     public void initialize(ConfigurableApplicationContext context) {
         Environment environment = context.getEnvironment();
@@ -24,6 +25,7 @@ public class DatabaseConfigurationValidator implements ApplicationContextInitial
         }
     }
 
+    /** 按运行配置生成数据源缺项提示，仅包含配置项名称。 */
     private IllegalStateException missing(String key, Environment environment) {
         // 只输出配置项名称，不记录数据库地址、账号或密码的实际值。
         String[] profiles = environment.getActiveProfiles().length == 0

@@ -58,11 +58,11 @@ const groups = [
     title: '用户端内容',
     entries: [
       {
-        route: 'UserPages', permission: 'UI_PAGES', icon: Monitor, tone: 'teal',
+        route: 'UserPages', permission: 'UI_PAGES', icon: Monitor,
         title: '用户端页面', description: '编辑页面模块、预览内容和发布更新。'
       },
       {
-        route: 'UiImages', permission: 'UI_ASSETS', icon: Picture, tone: 'blue',
+        route: 'UiImages', permission: 'UI_ASSETS', icon: Picture,
         title: '首页轮播', description: '维护轮播图片、跳转地址和显示顺序。'
       }
     ]
@@ -72,7 +72,7 @@ const groups = [
     title: '系统管理',
     entries: [
       {
-        route: 'RoleList', permission: 'PLATFORM_ROLES', icon: UserFilled, tone: 'blue',
+        route: 'RoleList', permission: 'PLATFORM_ROLES', icon: UserFilled,
         title: '角色管理', description: '查看管理员角色及对应的授权范围。'
       },
       {
@@ -80,7 +80,7 @@ const groups = [
         title: '权限管理', description: '为管理员分配业务模块和专项权限。'
       },
       {
-        route: 'OperationLog', permission: 'PLATFORM_LOG', icon: Document, tone: 'teal',
+        route: 'OperationLog', permission: 'PLATFORM_LOG', icon: Document,
         title: '平台操作日志', description: '按操作人、业务模块和执行结果查询记录。'
       }
     ]
@@ -123,7 +123,7 @@ function clearSearch() {
   gap: 20px;
   overflow: hidden;
   padding: clamp(20px, 3vw, 32px);
-  background: linear-gradient(110deg, #154c47, #18675d);
+  background: var(--management-hero-bg);
   border-radius: 14px;
   color: #fff;
 }
@@ -150,15 +150,15 @@ function clearSearch() {
 
 .platform-header p {
   margin: 8px 0 0;
-  color: #e1f0ee;
+  color: var(--hc-primary-soft);
   font-size: 14px;
   line-height: 1.6;
 }
 
 .platform-search {
   flex: 0 1 290px;
-  --el-input-focus-border-color: #78cfba;
-  --el-input-placeholder-color: #5c6f77;
+  --el-input-focus-border-color: var(--hc-focus);
+  --el-input-placeholder-color: var(--hc-secondary);
 }
 
 .platform-groups {
@@ -196,8 +196,8 @@ function clearSearch() {
 }
 
 .platform-link {
-  --entry-color: #216b63;
-  --entry-background: #e7f3ef;
+  --entry-color: var(--hc-primary-strong);
+  --entry-background: var(--hc-primary-soft);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -209,11 +209,6 @@ function clearSearch() {
   text-decoration: none;
 }
 
-.platform-link.blue {
-  --entry-color: #285c9c;
-  --entry-background: #eaf1fc;
-}
-
 .platform-link.amber {
   --entry-color: #875315;
   --entry-background: #fbf0da;
@@ -221,7 +216,7 @@ function clearSearch() {
 
 .platform-link:hover,
 .platform-link:focus-visible {
-  background: #f3f8f7;
+  background: var(--hc-page);
 }
 
 .platform-link:focus-visible {

@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 
 @Configuration
 public class PolicyChangeSchemaConfig {
+    /** 创建保单变更申请表。 */
     @Bean
     @ConditionalOnProperty(name = "app.policy.initialize-schema", matchIfMissing = true)
     ApplicationRunner initializePolicyChanges(DataSource dataSource) {

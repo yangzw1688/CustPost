@@ -35,7 +35,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { inject, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useLatestRequest } from '@/composables/useLatestRequest'
 import { policyStatuses } from '@/utils/format'
@@ -43,6 +43,7 @@ import request, { errorMessage } from '@/utils/request'
 
 const props = defineProps({ policyId: { type: [Number, String], required: true } })
 const emit = defineEmits(['close'])
+const refreshAdminTasks = inject('refreshAdminTasks')
 const { loading, error, run } = useLatestRequest()
 const policyNo = ref('')
 const original = ref(null)
@@ -84,6 +85,7 @@ async function submit() {
       proposed: { productName, status, premium: premium || null, startDate: startDate || null, endDate: endDate || null },
       reason: reason.value
     })
+    refreshAdminTasks()
     ElMessage.success('变更已提交，等待审核')
     emit('close')
   } catch (failure) {

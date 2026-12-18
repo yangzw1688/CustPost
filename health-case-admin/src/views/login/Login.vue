@@ -57,7 +57,7 @@ onBeforeUnmount(() => { disposed = true })
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f7fa;
+  background: var(--hc-canvas);
   padding: 24px;
 }
 .login-box {
@@ -65,14 +65,24 @@ onBeforeUnmount(() => { disposed = true })
   max-width: 100%;
   padding: 40px;
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 4px 20px #00000014;
+  background: var(--hc-surface);
+  border: 1px solid var(--hc-border);
+  box-shadow: 0 4px 20px #29446a14;
 }
 h1 {
   margin: 0 0 30px;
   text-align: center;
   font-size: 22px;
   line-height: 1.5;
+  color: var(--hc-ink);
+}
+.login-box :deep(.el-input) {
+  --el-input-bg-color: #f7f8fa;
+  --el-input-hover-border-color: var(--hc-focus);
+}
+.login-box :deep(.el-input__wrapper.is-focus) {
+  --el-input-bg-color: var(--hc-surface);
+  box-shadow: inset 0 0 0 1px var(--hc-primary), 0 0 0 3px var(--hc-primary-soft);
 }
 .login-box :deep(.el-input__inner:is(:autofill, :-webkit-autofill)) {
   --login-autofill-bg: var(--el-input-bg-color);

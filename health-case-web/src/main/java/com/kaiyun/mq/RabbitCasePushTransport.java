@@ -12,6 +12,7 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.MessageListenerContainer;
 import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.amqp.RabbitProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,6 +22,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
+import static org.springframework.amqp.rabbit.config.RabbitListenerConfigUtils.RABBIT_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME;
 
 @Configuration
 @ConditionalOnProperty(name = "app.case-push.transport", havingValue = "rabbitmq", matchIfMissing = true)
@@ -34,7 +37,8 @@ class RabbitCasePushTransport {
     private final String queue;
 
     RabbitCasePushTransport(RabbitTemplate template, ObjectMapper json, RabbitProperties properties,
-            RabbitListenerEndpointRegistry listeners, @Value("${app.case-push.rabbit-queue:custpost.case-push}") String queue) {
+            @Qualifier(RABBIT_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME) RabbitListenerEndpointRegistry listeners,
+            @Value("${app.case-push.rabbit-queue:custpost.case-push}") String queue) {
         this.template = template;
         this.json = json;
         this.properties = properties;
@@ -42,16 +46,25 @@ class RabbitCasePushTransport {
         this.queue = queue;
     }
 
+    /** 以 Spring AMQP 的标准 Bean 名称提供赔案监听器使用的注册表。 */
+    @Bean(RABBIT_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME)
+    static RabbitListenerEndpointRegistry rabbitListenerEndpointRegistry() {
+        return new RabbitListenerEndpointRegistry();
+    }
+
+    /** 声明用于唤醒赔案任务的持久化 RabbitMQ 队列。 */
     @Bean
     Queue casePushRabbitQueue() {
         return new Queue(queue, true);
     }
 
+    /** 检查 Broker 地址、登录凭据及业务队列名称是否齐备。 */
     boolean isConfigured() {
         return StringUtils.hasText(properties.getHost()) && StringUtils.hasText(properties.getUsername())
                 && StringUtils.hasText(properties.getPassword()) && StringUtils.hasText(queue);
     }
 
+    /** 查找赔案监听器并在尚未运行时启动，供工作器延迟消费使用。 */
     void startListener() {
         MessageListenerContainer listener = listeners.getListenerContainer(LISTENER_ID);
         if (listener != null && !listener.isRunning()) {
@@ -60,6 +73,7 @@ class RabbitCasePushTransport {
         }
     }
 
+    /** 向队列发布持久化的任务唤醒消息，校验路由及 Broker 发布确认后返回结果。 */
     boolean publish(long caseId, String taskId) {
         CorrelationData correlation = new CorrelationData(UUID.randomUUID().toString());
         try {

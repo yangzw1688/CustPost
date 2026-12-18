@@ -42,40 +42,36 @@
   </div>
 </template>
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
+import request from '@/utils/request'
 import { maskPhone } from '@/utils/format'
 import { canAccess } from '@/utils/permissions'
 import UserRelatedRecords from './components/UserRelatedRecords.vue'
 
 const route = useRoute(), router = useRouter()
 const phone = computed(() => String(route.params.id || ''))
-const user = ref(null), loading = ref(false), loadError = ref(''), revealPhone = ref(false)
+const user = ref(null), revealPhone = ref(false)
+const { loading, error: loadError, run, cancel } = useLatestRequest()
 const activeTab = ref(canAccess('USER_POLICIES') ? 'policies' : 'cases')
 const relationRevision = ref(0)
-let controller
-async function load() {
-  controller?.abort()
-  if (!phone.value) { user.value = null; return }
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  loadError.value = ''
-  try {
-    const { data } = await request.get('/api/users/' + encodeURIComponent(phone.value), { signal: current.signal })
-    if (current.signal.aborted) return
-    if (!data.data?.phone) throw new Error('用户资料格式不正确')
-    user.value = data.data
-  } catch (error) {
-    if (!current.signal.aborted) { user.value = null; loadError.value = errorMessage(error) }
-  } finally { if (controller === current) loading.value = false }
+function load() {
+  if (!phone.value) {
+    cancel()
+    user.value = null
+    return
+  }
+  return run(signal => request.get('/api/users/' + encodeURIComponent(phone.value), { signal }),
+    ({ data }) => {
+      if (!data.data?.phone) throw new Error('用户资料格式不正确')
+      user.value = data.data
+    }, () => { user.value = null })
 }
 function refresh() { relationRevision.value++; load() }
 function back() { router.push({ name: 'UserList', query: { ...route.query } }) }
 watch(phone, () => { revealPhone.value = false; user.value = null; load() }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .user-detail-page { display: grid; gap: 20px; }
@@ -86,7 +82,7 @@ onBeforeUnmount(() => controller?.abort())
 .phone-number { margin-right: 16px; }
 .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .summary-grid span { display: block; color: #7a8799; font-size: 13px; }
-.summary-grid strong { display: block; margin-top: 12px; color: #087f7b; font-size: 28px; }
+.summary-grid strong { display: block; margin-top: 12px; color: var(--hc-primary-strong); font-size: 28px; }
 .user-detail-page :deep(.el-descriptions__content) { overflow-wrap: anywhere; }
 @media (max-width: 760px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

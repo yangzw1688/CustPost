@@ -85,6 +85,9 @@
           <el-menu-item v-if="canOpen('/case/caring-claim')" index="/case/caring-claim">
             理赔
           </el-menu-item>
+          <el-menu-item v-if="canOpen('/case/settlement')" index="/case/settlement">
+            赔付账单核对
+          </el-menu-item>
 
           <!-- 案件详情保留在路由中，但不显示在左侧导航 -->
         </el-sub-menu>
@@ -107,6 +110,9 @@
 
           <el-menu-item v-if="canOpen('/policy/transfer')" index="/policy/transfer">
             保单导入与导出
+          </el-menu-item>
+          <el-menu-item v-if="canOpen('/policy/partner-transfer')" index="/policy/partner-transfer">
+            合作保单传递
           </el-menu-item>
 
           <el-menu-item v-if="canOpen('/policy/operation-log')" index="/policy/operation-log">
@@ -226,7 +232,7 @@
         <!-- 右侧 -->
         <div class="header-right">
 
-          <AdminTasks />
+          <AdminTasks ref="adminTasks" />
 
           <!-- 用户 -->
           <el-dropdown
@@ -344,10 +350,18 @@ export default {
 
   data() {
     return {
+      dashboardFilters: { dates: null, chartType: 'bar' },
       isCollapse: false,
       isCompact: false,
       mobileMenuOpen: false,
       viewportQuery: null
+    }
+  },
+
+  provide() {
+    return {
+      dashboardFilters: this.dashboardFilters,
+      refreshAdminTasks: () => this.$refs.adminTasks?.load()
     }
   },
 
@@ -530,7 +544,7 @@ export default {
   height: 100vh;
   display: flex;
   overflow: hidden;
-  background: #f2f6f8;
+  background: var(--hc-canvas);
 }
 
 
@@ -546,12 +560,13 @@ export default {
   display: flex;
   flex-direction: column;
 
-  background: #163440;
-  color: #fff;
+  background: var(--hc-surface);
+  color: var(--hc-ink);
 
   transition: width 0.3s;
 
-  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.08);
+  border-inline-end: 1px solid var(--hc-border);
+  box-shadow: 2px 0 8px #29446a0c;
 }
 
 .sidebar-collapsed {
@@ -576,7 +591,7 @@ export default {
 
   box-sizing: border-box;
 
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--hc-border);
 
   overflow: hidden;
 }
@@ -593,7 +608,8 @@ export default {
 
   border-radius: 8px;
 
-  background: #16837c;
+  background: var(--hc-brand-gradient);
+  color: white;
 
   font-size: 17px;
   font-weight: bold;
@@ -613,46 +629,45 @@ export default {
 
 .side-menu {
   flex: 1;
-
-  border-right: none;
-
-  background: #163440;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--el-color-primary-light-8) transparent;
 }
 
-
-/* Element Plus 菜单样式 */
-
-:deep(.el-menu) {
-  background: #163440;
+.side-menu,
+.side-menu :deep(.el-menu) {
+  --el-menu-bg-color: var(--hc-surface);
+  --el-menu-text-color: var(--hc-secondary);
+  --el-menu-active-color: var(--hc-primary-strong);
+  --el-menu-hover-bg-color: var(--hc-primary-soft);
   border-right: none;
 }
 
-:deep(.el-menu-item),
-:deep(.el-sub-menu__title) {
+.side-menu :deep(.el-menu-item),
+.side-menu :deep(.el-sub-menu__title) {
   height: 52px;
   line-height: 52px;
-
-  color: #b8c1d1;
+  font-size: 13px;
 }
 
-:deep(.el-menu-item:hover),
-:deep(.el-sub-menu__title:hover) {
-  background: #244955;
-  color: #fff;
+.side-menu :deep(.el-sub-menu .el-menu) {
+  --el-menu-bg-color: var(--hc-page);
 }
 
-:deep(.el-menu-item.is-active) {
-  background: #16837c;
-  color: #fff;
+.side-menu :deep(.el-menu-item.is-active) {
+  background: var(--hc-primary-soft);
+  box-shadow: inset 3px 0 var(--hc-primary);
+  font-weight: 600;
 }
 
-:deep(.el-sub-menu .el-menu-item) {
+.side-menu :deep(.el-sub-menu .el-menu-item) {
   min-width: 230px;
-  background: #122e39;
 }
 
-:deep(.el-sub-menu .el-menu-item:hover) {
-  background: #244955;
+.side-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: var(--hc-primary-strong);
+  font-weight: 600;
 }
 
 
@@ -665,9 +680,9 @@ export default {
 
   font-size: 11px;
 
-  color: #697586;
+  color: var(--hc-secondary);
 
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--hc-border);
 }
 
 .sidebar-footer span {
@@ -705,9 +720,9 @@ export default {
 
   padding: 0 24px;
 
-  background: #fff;
+  background: var(--hc-surface);
 
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--hc-border);
 
   box-sizing: border-box;
 }
@@ -734,11 +749,12 @@ export default {
 
   cursor: pointer;
 
-  color: #606266;
+  color: var(--hc-secondary);
 }
 
 .collapse-button:hover {
-  background: #f2f3f5;
+  background: var(--hc-primary-soft);
+  color: var(--hc-primary-strong);
 }
 
 
@@ -757,7 +773,7 @@ export default {
 
   cursor: pointer;
 
-  color: #606266;
+  color: var(--hc-secondary);
 }
 
 
@@ -781,20 +797,20 @@ export default {
 
 .username {
   font-size: 14px;
-  color: #303133;
+  color: var(--hc-ink);
 }
 
 .user-role {
   margin-top: 3px;
 
   font-size: 11px;
-  color: #909399;
+  color: var(--hc-secondary);
 }
 
 .arrow {
   margin-left: 8px;
 
-  color: #909399;
+  color: var(--hc-secondary);
 }
 
 
@@ -811,7 +827,7 @@ export default {
 
   box-sizing: border-box;
 
-  background: #f2f6f8;
+  background: var(--hc-canvas);
 }
 
 
@@ -860,7 +876,7 @@ export default {
     display: block;
     width: 100%;
     border: 0;
-    background: #132e4580;
+    background: #172b4d80;
   }
   .mobile-close-button {
     display: inline-grid;
@@ -873,10 +889,11 @@ export default {
     border: 0;
     border-radius: 5px;
     background: transparent;
-    color: #fff;
+    color: var(--hc-secondary);
     cursor: pointer;
   }
-  .mobile-close-button:focus-visible { outline: 2px solid #83d5c4; }
+  .mobile-close-button:hover { background: var(--hc-primary-soft); color: var(--hc-primary-strong); }
+  .mobile-close-button:focus-visible { outline: 2px solid var(--hc-focus); }
   .logo-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .header-left { min-width: 0; gap: 9px; }
   .header-left :deep(.el-breadcrumb) { display: flex; align-items: center; }
@@ -901,13 +918,10 @@ export default {
 }
 
 
-.side-menu { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #47626d transparent; }
 .logo-title { font-size: 13px; letter-spacing: .3px; }
-.logo-icon { border-radius: 10px; box-shadow: 0 4px 10px #0001; }
+.logo-icon { border-radius: 10px; box-shadow: 0 4px 10px var(--hc-brand-shadow); }
 .collapse-button, .header-action { border: 0; padding: 0; font: inherit; background: transparent; }
-.collapse-button:focus-visible, .header-action:focus-visible { outline: 3px solid #68bab1; outline-offset: 4px; }
-.side-menu :deep(.el-menu-item), .side-menu :deep(.el-sub-menu__title) { font-size: 13px; }
-.side-menu :deep(.el-menu-item.is-active) { box-shadow: inset 3px 0 #83d5c4; }
-.header { box-shadow: 0 1px 4px #28445103; }
-.user-info :deep(.el-avatar) { background: #e5f2ef; color: #2b776e; }
+.collapse-button:focus-visible, .header-action:focus-visible { outline: 3px solid var(--hc-focus); outline-offset: 4px; }
+.header { box-shadow: 0 1px 4px #29446a08; }
+.user-info :deep(.el-avatar) { background: var(--hc-primary-soft); color: var(--hc-primary-strong); }
 </style>

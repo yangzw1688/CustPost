@@ -19,6 +19,7 @@ public class AdminCredentialInitializer implements ApplicationRunner {
         this.initialPassword = initialPassword;
     }
 
+    /** 在权限表就绪后初始化主超级管理员，已有账号继续使用数据库中的密码。 */
     @Override
     public void run(ApplicationArguments args) {
         permissions.initializeRoot(initialPassword);

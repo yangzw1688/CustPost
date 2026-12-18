@@ -71,6 +71,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         this.jdbc = jdbc;
     }
 
+    /** 在数据库事务中保存病例、附件和幂等结果。若数据库确认回滚，尝试清理本次已写入 OBS 的对象。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long save(ServiceRecordSaveDTO dto, MultipartFile[] files, String loginPhone) throws Exception {
@@ -90,6 +91,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         }
         List<String> uploadedKeys = new ArrayList<>(files.length);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** 根据病例事务结果清理撤销附件。提交结果未知时保留对象供核对。 */
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_ROLLED_BACK) {
@@ -172,10 +174,11 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         return new AdminListPage<>(page, total, serviceRecordMapper.selectAdminPage(query, query.offset(page)));
     }
 
+    /** 校验开始与结束日期的顺序，再按赔付确认时间查询和分页。 */
     @Override
     @Transactional(readOnly = true)
     public AdminListPage<PaidCaseVO> paidPage(AdminListQuery query) {
-        if (query.getFrom() != null && query.getTo() != null && query.getFrom().isAfter(query.getTo())) {
+        if (query.hasReversedDateRange()) {
             throw new BusinessException(400, "赔付确认开始日期不能晚于结束日期");
         }
         long total = serviceRecordMapper.countPaidCases(query);
@@ -203,6 +206,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
                 .stream().map(ServiceRecord::getId).collect(Collectors.toList());
     }
 
+    /** 将 OBS 对象标识转成临时链接，同时保留历史本地文件的原有访问路径。 */
     @Override
     @Transactional(readOnly = true)
     public List<ServiceRecordImage> listAttachments(Long id) {
@@ -226,6 +230,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         return getDetail(id, phone, true);
     }
 
+    /** 按用户手机号校验归属，补充保单所属项目及保险公司，并按权限加载附件。 */
     @Override
     @Transactional(readOnly = true)
     public ServiceRecordDetailVO getDetail(Long id, String phone, boolean includeAttachments) {
@@ -246,6 +251,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         return detail;
     }
 
+    /** 锁定案件并核对编辑前状态，按允许路径更新进度或登记线下赔付确认。 */
     @Override
     @Transactional
     public void updateProgress(Long id, CaseProgressUpdate input, String operator) {
@@ -273,6 +279,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         persistProgress(current, next, remark);
     }
 
+    /** 校验待审核状态及赔付金额，同一事务内保存审核决定、案件状态及状态变更任务。 */
     @Override
     @Transactional
     public void review(Long id, CaseReviewInput input, String operator) {
@@ -291,6 +298,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         persistProgress(current, approved ? "PROCESSING" : "REJECTED", remark);
     }
 
+    /** 解析最多两位小数的人民币赔付金额，只接受正数。 */
     private BigDecimal approvedAmount(String value) {
         String amount = value == null ? "" : value.trim();
         if (!amount.matches("[0-9]{1,10}(\\.[0-9]{1,2})?")) {
@@ -301,6 +309,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         return result;
     }
 
+    /** 锁定案件并核对预期状态和备注，避免并发提交覆盖已有更新。 */
     private ServiceRecord lockProgress(Long id, String expectedStatus, String expectedRemark) {
         if (id == null || id <= 0) throw new BusinessException(400, "案件编号不正确");
         ServiceRecord current = serviceRecordMapper.selectProgressForUpdate(id);
@@ -312,12 +321,14 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         return current;
     }
 
+    /** 将空备注规范化为空文本，并按数据库字段限制检查长度。 */
     private String normalizeRemark(String value) {
         String remark = value == null ? "" : value.trim();
         if (remark.length() > 200) throw new BusinessException(400, "备注最多200个字符");
         return remark;
     }
 
+    /** 持久化案件进度及备注，状态实际改变时在同一事务登记推送任务。 */
     private void persistProgress(ServiceRecord current, String next, String remark) {
         Long id = current.getId();
         serviceRecordMapper.update(null, new LambdaUpdateWrapper<ServiceRecord>().eq(ServiceRecord::getId, id)
@@ -327,6 +338,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         if (!next.equals(current.getStatus())) pushQueue.enqueueStatusChange(id, next);
     }
 
+    /** 剥离上传文件名中的路径和控制字符，截取可保存的原始名称。 */
     private String safeOriginalName(String value) {
         if (value == null) return "image";
         String name = value.replace('\\', '/');

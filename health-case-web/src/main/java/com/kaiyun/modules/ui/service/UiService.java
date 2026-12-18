@@ -43,6 +43,7 @@ public class UiService {
         this.defaultBannerObjectKey = defaultBannerObjectKey.trim();
     }
 
+    /** 按素材位置读取配置。用户端仅读取启用项，管理端可包含停用项。 */
     @Transactional(readOnly = true)
     public List<UiVO> list(String slot, boolean management) {
         UiValidator.slot(slot);
@@ -51,20 +52,24 @@ public class UiService {
                 .last("LIMIT 100")).stream().map(this::view).collect(Collectors.toList());
     }
 
+    /** 读取页面引用的可用图片，并为 OBS 对象生成签名地址。 */
     public List<UiVO> pageImages(Set<Long> ids) {
         if (ids.isEmpty()) return Collections.emptyList();
         return mapper.selectList(pageImageCriteria(ids)).stream().map(this::view).collect(Collectors.toList());
     }
 
+    /** 验证指定编号集合中的素材都已启用且具有对象标识。 */
     public boolean hasAllPageImages(Set<Long> ids) {
         return ids.isEmpty() || mapper.selectCount(pageImageCriteria(ids)) == ids.size();
     }
 
+    /** 复用发布校验和页面读取需要的可用图片筛选。 */
     private LambdaQueryWrapper<Ui> pageImageCriteria(Set<Long> ids) {
         return new LambdaQueryWrapper<Ui>().in(Ui::getId, ids).eq(Ui::getEnabled, true)
                 .isNotNull(Ui::getObjectKey).ne(Ui::getObjectKey, "");
     }
 
+    /** 新建或更新素材配置，可上传新文件。保留素材标识和发布引用约束。 */
     @Transactional(rollbackFor = Exception.class)
     public Long save(UiSaveDTO input, MultipartFile file) throws IOException {
         UiValidator.validate(input);
@@ -91,6 +96,7 @@ public class UiService {
         return record.getId();
     }
 
+    /** 校验已发布页面未引用素材后删除记录，并在提交后清理对应对象。 */
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         publishedPages.requireUnreferencedImage(id);
@@ -99,12 +105,14 @@ public class UiService {
         if (mapper.deleteById(id) != 1) throw new IllegalStateException("界面配置删除失败");
     }
 
+    /** 校验素材编号并读取锁定记录，避免并发修改或删除。 */
     private Ui require(Long id) {
         if (id == null || id <= 0) throw new BusinessException(400, "图片编号不正确");
         Ui record = mapper.selectForUpdate(id);
         if (record == null) throw new BusinessException(404, "界面配置不存在");
         return record;
     }
+    /** 将素材映射为前端数据并生成链接，默认首页轮播可回退到配置的图片对象。 */
     private UiVO view(Ui record) {
         UiVO result = new UiVO();
         BeanUtils.copyProperties(record, result);
@@ -118,10 +126,12 @@ public class UiService {
         return result;
     }
     private boolean hasKey(String key) { return key != null && !key.isEmpty(); }
+    /** 注册素材事务回调，提交时清理旧对象，回滚时清理新对象。 */
     private void compensate(String newKey, String oldKey) {
         // 提交成功才删除旧图，回滚则删除新图；未知状态保留两者供核对。
         if (!TransactionSynchronizationManager.isSynchronizationActive()) throw new IllegalStateException("界面图片写入必须在事务中执行");
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** 事务结果未知时保留对象，并记录对象标识供核对。 */
             @Override public void afterCompletion(int status) {
                 String key = status == STATUS_COMMITTED ? oldKey : status == STATUS_ROLLED_BACK ? newKey : null;
                 if (status == STATUS_UNKNOWN) log.error("界面配置提交结果未知，请核对 OBS 对象，newKey={}, oldKey={}", newKey, oldKey);

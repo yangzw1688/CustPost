@@ -15,7 +15,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { errorMessage } from '@/utils/request'
 
@@ -29,6 +29,7 @@ const props = defineProps({
   prepare: { type: Function, required: true }
 })
 const emit = defineEmits(['close', 'reload'])
+const refreshAdminTasks = inject('refreshAdminTasks')
 const saving = ref(false)
 const error = ref('')
 const conflict = ref(false)
@@ -45,6 +46,7 @@ async function save() {
       return
     }
     await request.put(`/api/service-record/manage/${props.record.id}/${props.action}`, payload)
+    if (props.action === 'review' || payload.status === 'CANCELLED') refreshAdminTasks()
     ElMessage.success(successMessage)
     emit('reload')
   } catch (failure) {

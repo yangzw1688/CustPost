@@ -101,6 +101,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useLatestRequest } from '@/composables/useLatestRequest'
 import { policyStatusInfo } from '@/utils/format'
 import request, { errorMessage } from '@/utils/request'
 
@@ -123,13 +124,12 @@ const preview = ref(null)
 const error = ref('')
 const action = ref('')
 let pending
-const projectId = ref(null), projectOptions = ref([]), projectsLoading = ref(false), projectError = ref('')
-let projectController
-async function loadProjects() {
-  projectController?.abort(); const current = new AbortController(); projectController = current; projectsLoading.value = true; projectError.value = ''
-  try { const {data} = await request.get('/api/policy/project-options', {signal:current.signal}); if(!current.signal.aborted) projectOptions.value = data.data }
-  catch(failure) { if(!current.signal.aborted) projectError.value = errorMessage(failure) }
-  finally { if(projectController === current) projectsLoading.value = false }
+const projectId = ref(null), projectOptions = ref([])
+const { loading: projectsLoading, error: projectError, run: runProjects } = useLatestRequest()
+
+function loadProjects() {
+  return runProjects(signal => request.get('/api/policy/project-options', { signal }),
+    ({ data }) => { projectOptions.value = data.data })
 }
 onMounted(loadProjects)
 
@@ -221,7 +221,7 @@ function save() {
   })
 }
 
-onBeforeUnmount(() => { pending?.abort(); projectController?.abort() })
+onBeforeUnmount(() => pending?.abort())
 </script>
 
 <style scoped>

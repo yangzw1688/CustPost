@@ -65,15 +65,24 @@ public class ObsStorageService {
         }
     }
 
+    /** 返回 OBS 客户端是否已按当前配置初始化。 */
     public boolean isConfigured() {
         return client != null;
     }
 
+    /** 获取可用的 OBS 客户端，缺少配置时转换成业务异常。 */
     private ObsClient client() {
         validateConfiguration();
         return client;
     }
 
+    /**
+     * 上传私有 OBS 对象，并保留文件长度及内容类型。
+     *
+     * @param key OBS 对象标识
+     * @param file 已经业务校验的上传文件
+     * @throws java.io.IOException 无法读取上传文件流
+     */
     public void upload(String key, MultipartFile file) throws IOException {
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentType(key.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf") ? "application/pdf" : file.getContentType());
@@ -87,6 +96,7 @@ public class ObsStorageService {
         }
     }
 
+    /** 为指定私有对象生成有时效的下载链接。 */
     public String signedUrl(String key) {
         if (blank(key)) throw new IllegalStateException("OBS 对象标识为空");
         TemporarySignatureRequest request = new TemporarySignatureRequest(HttpMethodEnum.GET, expiry);
@@ -95,10 +105,12 @@ public class ObsStorageService {
         return client().createTemporarySignature(request).getSignedUrl();
     }
 
+    /** 删除指定对象，供素材更新及附件补偿流程使用。 */
     public void delete(String key) {
         client().deleteObject(bucket, key);
     }
 
+    /** 在应用关闭时释放已创建的 OBS 客户端。 */
     @PreDestroy
     public void close() throws IOException {
         if (client != null) client.close();

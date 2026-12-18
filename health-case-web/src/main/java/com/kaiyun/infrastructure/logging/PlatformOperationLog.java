@@ -29,10 +29,12 @@ public class PlatformOperationLog implements HandlerInterceptor {
 
     public PlatformOperationLog(OperationLogService service) { this.service = service; }
 
+    /** 在请求上下文记录需要脱敏保存的操作人标识。 */
     public static void operator(HttpServletRequest request, String phone) {
         request.setAttribute(OPERATOR, safe(phone, 32));
     }
 
+    /** 设置本次操作的审计目标及适用的草稿、发布版本。 */
     public static void result(HttpServletRequest request, String target, Long version, Long publishedVersion) {
         request.setAttribute(TARGET, target);
         request.setAttribute(VERSION, version);
@@ -44,10 +46,12 @@ public class PlatformOperationLog implements HandlerInterceptor {
         request.setAttribute(DETAILS, safe(details, 2000));
     }
 
+    /** 为本次操作记录经过长度限制和脱敏处理的失败提示。 */
     public static void failure(HttpServletRequest request, String message) {
         request.setAttribute(ERROR, safe(message, 200));
     }
 
+    /** 识别带审计注解的处理方法，在业务执行前记录动作、开始时间和会话地址快照。 */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (handler instanceof HandlerMethod) {
@@ -60,6 +64,7 @@ public class PlatformOperationLog implements HandlerInterceptor {
         return true;
     }
 
+    /** 按最终 HTTP 状态和异常结果生成审计记录，并在独立事务中保存。 */
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception exception) {
         Object start = request.getAttribute(START);
@@ -100,11 +105,13 @@ public class PlatformOperationLog implements HandlerInterceptor {
         }
     }
 
+    /** 取出指定的审计属性并套用默认值与文本清理规则。 */
     private static String value(HttpServletRequest request, String name, String fallback, int max) {
         Object value = request.getAttribute(name);
         return safe(value == null ? fallback : value.toString(), max);
     }
 
+    /** 清理日志文本中的控制字符并遮盖手机号，再限制字段长度。 */
     private static String safe(String value, int max) {
         if (value == null) return "";
         String text = value.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ')

@@ -100,10 +100,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import request from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
 import { usePagedList } from '@/composables/usePagedList'
 
 const endpoint = '/api/platform/operation-logs'
@@ -115,7 +116,7 @@ const applied = ref({})
 const initialTarget = useRoute().query.target
 if (typeof initialTarget === 'string') { form.target = initialTarget; applied.value = { target: initialTarget } }
 const options = ref([])
-const optionsError = ref('')
+const { error: optionsError, run: runOptions } = useLatestRequest()
 const modules = computed(() => [...new Map(options.value.map(item => [item.module, { value: item.module, label: item.moduleName }])).values()])
 const actions = computed(() => options.value.filter(item => !form.module || item.module === form.module))
 const size = ref(10)
@@ -123,24 +124,14 @@ const { rows, total, page, loading, error: loadError, load } = usePagedList((pag
   request.get(endpoint, { params: { ...applied.value, page, size: size.value }, signal }),
   { invalidMessage: '操作日志数据格式不正确' })
 const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detailError = ref('')
+const { loading: detailLoading, error: detailError, run: runDetail, cancel: cancelDetail } = useLatestRequest()
 const detail = ref(null)
 const detailId = ref(null)
-let detailController, optionsController
-
-async function loadOptions() {
-  optionsController?.abort()
-  const current = new AbortController()
-  optionsController = current
-  optionsError.value = ''
-  try {
-    const { data } = await request.get(endpoint + '/options', { signal: current.signal })
+function loadOptions() {
+  return runOptions(signal => request.get(endpoint + '/options', { signal }), ({ data }) => {
     if (!Array.isArray(data.data)) throw new Error('筛选选项格式不正确')
     options.value = data.data
-  } catch (error) {
-    if (error.code !== 'ERR_CANCELED') optionsError.value = errorMessage(error)
-  }
+  })
 }
 
 function search() {
@@ -152,28 +143,17 @@ function search() {
 function reset() { Object.assign(form, emptyForm()); search() }
 function changeSize() { page.value = 1; load() }
 
-async function showDetail(id) {
-  detailController?.abort()
-  const current = new AbortController()
-  detailController = current
+function showDetail(id) {
   detailId.value = id
   detailVisible.value = true
-  detailLoading.value = true
   detail.value = null
-  detailError.value = ''
-  try {
-    const { data } = await request.get(endpoint + '/' + id, { signal: current.signal })
+  return runDetail(signal => request.get(endpoint + '/' + id, { signal }), ({ data }) => {
     if (!data.data?.id) throw new Error('操作日志详情格式不正确')
     detail.value = data.data
-  } catch (error) {
-    if (error.code !== 'ERR_CANCELED') detailError.value = errorMessage(error)
-  } finally {
-    if (detailController === current) detailLoading.value = false
-  }
+  })
 }
-function closeDetail() { detailController?.abort(); detail.value = null }
+function closeDetail() { cancelDetail(); detail.value = null }
 onMounted(() => { loadOptions(); load() })
-onBeforeUnmount(() => { detailController?.abort(); optionsController?.abort() })
 </script>
 
 <style scoped>

@@ -16,6 +16,7 @@ public class CorsConfig implements WebMvcConfigurer {
                 .map(String::trim).filter(value -> !value.isEmpty()).toArray(String[]::new);
     }
 
+    /** 为 API 注册允许携带会话凭据的跨域来源、方法及请求头。 */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")

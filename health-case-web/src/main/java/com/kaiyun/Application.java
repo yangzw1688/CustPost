@@ -14,6 +14,7 @@ import java.util.Collections;
 @MapperScan(basePackageClasses = {ServiceRecordMapper.class, ServicePolicyMapper.class, UiMapper.class})
 public class Application {
 
+    /** 以 standalone 为默认配置启动应用，并在装配数据源前校验数据库配置。 */
     public static void main(String[] args) {
         SpringApplication application = new SpringApplication(Application.class);
         // 默认读取本地 standalone 配置；显式启用 Nacos 构建时由 bootstrap 指定 prod。

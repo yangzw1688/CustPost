@@ -18,6 +18,7 @@ import java.util.Locale;
 @Configuration
 @EnableScheduling
 class CasePushQueueConfig {
+    /** 创建赔案任务及回执结构，为旧库补充字段并迁移任务主键。 */
     @Bean
     @ConditionalOnProperty(name = "app.case-tasks.initialize-schema", matchIfMissing = true)
     ApplicationRunner initializeCasePushQueue(DataSource dataSource) {
@@ -34,6 +35,7 @@ class CasePushQueueConfig {
         };
     }
 
+    /** 在旧表缺失字段时补列，兼容其他实例已先一步完成补列的情况。 */
     private void addColumn(Connection connection, String column, String definition) throws SQLException {
         if (hasColumn(connection, column)) return;
         try (Statement statement = connection.createStatement()) {
@@ -43,6 +45,7 @@ class CasePushQueueConfig {
         }
     }
 
+    /** 将旧版按案件唯一的任务表迁移为按任务编号唯一，并保留历史任务编号。 */
     private void migrateLegacyKey(Connection connection) throws SQLException {
         if (!caseIdIsPrimaryKey(connection)) return;
         try (Statement statement = connection.createStatement()) {
@@ -62,6 +65,7 @@ class CasePushQueueConfig {
         }
     }
 
+    /** 读取数据库元数据以确认任务表是否仍以案件编号为主键。 */
     private boolean caseIdIsPrimaryKey(Connection connection) throws SQLException {
         for (String table : new String[]{"case_push_task", "CASE_PUSH_TASK"}) {
             try (ResultSet keys = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), null, table)) {
@@ -71,6 +75,7 @@ class CasePushQueueConfig {
         return false;
     }
 
+    /** 检查任务表是否已经存在指定列。 */
     private boolean hasColumn(Connection connection, String column) throws SQLException {
         for (String table : new String[]{"case_push_task", "CASE_PUSH_TASK"}) {
             try (ResultSet rows = connection.getMetaData().getColumns(connection.getCatalog(), null, table, "%")) {

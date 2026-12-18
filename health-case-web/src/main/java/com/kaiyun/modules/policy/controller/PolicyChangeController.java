@@ -38,6 +38,15 @@ public class PolicyChangeController {
         this.permissions = permissions;
     }
 
+    /**
+     * 分页查询保单变更。审核范围可查全部申请，维护范围仅返回当前管理员提交的申请。
+     *
+     * @param query 分页参数
+     * @param status 可选的申请状态
+     * @param scope 审核或本人范围。留空时根据审核权限选择
+     * @param request 当前管理员会话
+     * @return 相应权限范围内的变更申请页
+     */
     @GetMapping("/changes")
     public Result<AdminListPage<Change>> page(AdminPageQuery query,
             @RequestParam(name = "status", required = false) String status,
@@ -50,6 +59,7 @@ public class PolicyChangeController {
         return Result.success(changes.page(query, status, permissions.requireAdmin(request).getPhone()));
     }
 
+    /** 提交保单变更申请。申请先进入待审核状态，审核通过后才写入保单。 */
     @PostMapping("/{id}/changes")
     @RequiresFeature(POLICY_MAINTAIN)
     @Audited(AuditAction.POLICY_CHANGE_SUBMIT)
@@ -60,12 +70,14 @@ public class PolicyChangeController {
         return Result.success();
     }
 
+    /** 读取允许变更的当前保单字段，作为表单预填和提交时的原始版本校验依据。 */
     @GetMapping("/{id}/change-fields")
     @RequiresFeature(POLICY_MAINTAIN)
     public Result<EditablePolicy> fields(@PathVariable("id") long id) {
         return Result.success(changes.editablePolicy(id));
     }
 
+    /** 审核指定的待处理保单变更，根据决定保存新字段或记录驳回原因。 */
     @PutMapping("/changes/{id}/decision")
     @RequiresFeature(POLICY_REVIEW)
     @Audited(AuditAction.POLICY_CHANGE_REVIEW)

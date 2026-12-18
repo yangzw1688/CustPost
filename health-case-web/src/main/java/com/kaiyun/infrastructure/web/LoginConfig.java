@@ -6,6 +6,7 @@ import com.kaiyun.modules.auth.service.AdminPermissionService;
 import com.kaiyun.modules.auth.service.LoginService;
 import com.kaiyun.modules.auth.service.RequiresFeature;
 import com.kaiyun.modules.cases.mapper.ServiceRecordImageMapper;
+import com.kaiyun.modules.policy.controller.PartnerPolicyInboundController;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -38,8 +39,10 @@ public class LoginConfig implements WebMvcConfigurer {
         this.operations = operations;
     }
 
+    /** 构造用户端、管理端或共用路径的会话拦截器，并对历史附件追加归属校验。 */
     private HandlerInterceptor interceptor(boolean adminOnly, boolean shared) {
         return new HandlerInterceptor() {
+            /** 校验当前路径适用的会话身份，失败时按 API 或静态资源处理方式返回状态。 */
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if ("OPTIONS".equals(request.getMethod())) {
@@ -68,6 +71,7 @@ public class LoginConfig implements WebMvcConfigurer {
         };
     }
 
+    /** 允许附件所属用户读取历史本地文件，其他访问按管理端理赔影像权限校验。 */
     private void requireAttachmentAccess(HttpServletRequest request) {
         String path = paths.getPathWithinApplication(request);
         if (!path.startsWith("/upload/case/")) {
@@ -79,6 +83,7 @@ public class LoginConfig implements WebMvcConfigurer {
         }
     }
 
+    /** 按请求路径注册审计、会话、模块及方法权限校验，使拒绝请求也能留下审计结果。 */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // 在鉴权前进入，确保被拒绝的审计操作同样记录；普通读取接口无审计注解。
@@ -93,13 +98,14 @@ public class LoginConfig implements WebMvcConfigurer {
                 .excludePathPatterns("/api/auth/**", "/api/admin/auth/**", "/api/policy/mine",
                         "/api/service-record/list",
                         "/api/service-record/save", "/api/service-record/{id:[0-9]+}", "/api/ui",
-                        "/api/messaging/case-push/receive", "/api/ui/pages/{slug}/content");
+                        "/api/messaging/case-push/receive", "/api/ui/pages/{slug}/content", PartnerPolicyInboundController.PATH);
         registry.addInterceptor(moduleInterceptor(CASES)).addPathPatterns("/api/service-record/**")
                 .excludePathPatterns("/api/service-record/list", "/api/service-record/save",
                         "/api/service-record/{id:[0-9]+}");
         registry.addInterceptor(moduleInterceptor(POLICY)).addPathPatterns("/api/policy/**")
                 .excludePathPatterns("/api/policy/mine");
         registry.addInterceptor(new HandlerInterceptor() {
+            /** 为声明了功能权限的处理方法执行细分授权校验。 */
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if (!"OPTIONS".equals(request.getMethod()) && handler instanceof HandlerMethod) {
@@ -113,8 +119,10 @@ public class LoginConfig implements WebMvcConfigurer {
         }).addPathPatterns("/api/**");
     }
 
+    /** 为指定模块增加访问校验，跳过浏览器的预检请求。 */
     private HandlerInterceptor moduleInterceptor(String module) {
         return new HandlerInterceptor() {
+            /** 在执行接口前确认所属模块已授权，预检请求直接通过。 */
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
                 if (!"OPTIONS".equals(request.getMethod())) {

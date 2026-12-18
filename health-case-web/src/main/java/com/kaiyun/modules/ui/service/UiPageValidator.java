@@ -1,10 +1,11 @@
 package com.kaiyun.modules.ui.service;
 
-import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.modules.ui.dto.UiPageDocument;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+
+import static com.kaiyun.modules.ui.service.UiValidator.invalid;
 
 final class UiPageValidator {
     private static final Set<String> TYPES = new HashSet<>(Arrays.asList("heading", "banner", "links", "text", "image", "button"));
@@ -13,10 +14,12 @@ final class UiPageValidator {
 
     private UiPageValidator() { }
 
+    /** 校验用户端页面标识，保证其可用作受支持的路由字段。 */
     static void slug(String slug) {
         if (slug == null || !slug.matches("[a-z][a-z0-9-]{0,47}")) throw invalid("页面标识仅支持小写字母、数字和横线，最多48个字符");
     }
 
+    /** 校验页面、模块和服务入口结构。在发布场景追加启用内容的完整性检查。 */
     static void validate(UiPageDocument page, boolean publishing) {
         if (page == null) throw invalid("请填写页面内容");
         page.setTitle(text(page.getTitle(), 80));
@@ -61,6 +64,7 @@ final class UiPageValidator {
         }
     }
 
+    /** 清理可选通知字段，发布启用通知时要求标题与正文完整。 */
     private static void validateNotice(UiPageDocument page, boolean publishing) {
         UiPageDocument.Notice notice = page.getNotice();
         if (notice == null) {
@@ -74,11 +78,13 @@ final class UiPageValidator {
         }
     }
 
+    /** 校验允许的模块或服务入口标识字符。 */
     private static String identifier(String value) {
         if (value == null || !value.matches("[a-zA-Z0-9_-]{1,64}")) throw invalid("模块或入口标识格式不正确");
         return value;
     }
 
+    /** 在统一 URL 校验之外，限制页面跳转类型只使用站内路径。 */
     private static void validateLink(String link, String type) {
         UiValidator.validateLink(link);
         if (!Arrays.asList("auto", "url", "page").contains(type)) throw invalid("跳转类型不正确");
@@ -86,12 +92,6 @@ final class UiPageValidator {
     }
 
     private static String text(String value, int max) {
-        String result = value == null ? "" : value.trim();
-        if (result.length() > max) throw invalid("页面文字超出长度限制");
-        return result;
-    }
-
-    private static BusinessException invalid(String message) {
-        return new BusinessException(400, message);
+        return UiValidator.normalizeText(value, max, "页面文字超出长度限制");
     }
 }

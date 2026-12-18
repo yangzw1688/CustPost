@@ -53,6 +53,13 @@ public class SmsVerificationService {
         this.dailyLimit = dailyLimit;
     }
 
+    /**
+     * 原子预留发送额度及冷却时间。供应商受理后存储验证码摘要，有效期五分钟。
+     *
+     * @param phone 已通过格式校验的手机号
+     * @param address 用于限制发送频率的请求来源
+     * @return 再次发送所需等待的秒数
+     */
     public int send(String phone, String address) {
         requireSecret();
         sender.checkConfiguration();
@@ -79,6 +86,7 @@ public class SmsVerificationService {
         return COOLDOWN_SECONDS;
     }
 
+    /** 原子校验并消费一次性验证码。错误输入会消耗剩余尝试次数。 */
     public void verify(String phone, String code) {
         requireSecret();
         String phoneKey = digest("phone:" + phone);
@@ -87,6 +95,7 @@ public class SmsVerificationService {
         if (valid != 1) throw new BusinessException(400, "验证码错误或已失效，请重新获取");
     }
 
+    /** 执行短信流程的 Redis 脚本，并将存储异常转换成服务不可用提示。 */
     private long execute(DefaultRedisScript<Long> script, List<String> keys, String... arguments) {
         try {
             Long result = redis.execute(script, keys, (Object[]) arguments);
@@ -97,6 +106,7 @@ public class SmsVerificationService {
         throw new BusinessException(503, "短信验证码服务暂时不可用，请稍后重试");
     }
 
+    /** 从应用资源中载入返回整数状态的短信 Lua 脚本。 */
     private static DefaultRedisScript<Long> script(String filename) {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("redis/auth/" + filename));
@@ -104,14 +114,17 @@ public class SmsVerificationService {
         return script;
     }
 
+    /** 校验计算验证码摘要所需的部署密钥长度。 */
     private void requireSecret() {
         if (secret.length < 32) throw new BusinessException(503, "短信服务尚未配置，请联系管理员");
     }
 
+    /** 按手机号键和验证码生成校验摘要，区分不同手机号的验证码。 */
     private String codeDigest(String phoneKey, String code) {
         return digest("code:" + phoneKey + ":" + code);
     }
 
+    /** 计算用于 Redis 键及验证码校验的 HMAC 摘要，避免保存明文。 */
     private String digest(String value) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

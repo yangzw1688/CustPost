@@ -41,16 +41,19 @@ enum PolicyImportField {
         this.aliases = aliases;
     }
 
+    /** 从保单对象读取此 Excel 列对应的值。 */
     Object read(ServicePolicy policy) {
         return accessor.apply(policy);
     }
 
+    /** 判断表头是否对应此字段或其兼容别名。 */
     boolean matches(String header) {
         String normalized = normalize(header);
         return Stream.concat(Stream.of(key, label), Stream.of(aliases)).map(PolicyImportField::normalize)
                 .anyMatch(normalized::equals);
     }
 
+    /** 规范化 Excel 表头用于比较，减少显示格式差异造成的误匹配。 */
     private static String normalize(String value) {
         return value.replaceAll("[\\s_（）()]+", "").toLowerCase(Locale.ROOT);
     }

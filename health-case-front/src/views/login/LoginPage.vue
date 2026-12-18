@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
 <style scoped>
 #app .login-page { padding: clamp(34px, 11vh, 80px) 24px 40px; background: #fff; }
 .logo-area { text-align: center; }
-.logo { width: 68px; height: 68px; margin: auto; border-radius: 18px; display: grid; place-items: center; color: #fff; font-size: 31px; font-weight: 700; background: linear-gradient(135deg, #1677ff, #69b1ff); box-shadow: 0 8px 20px #1677ff2e; }
+.logo { width: 68px; height: 68px; margin: auto; border-radius: 18px; display: grid; place-items: center; color: #fff; font-size: 31px; font-weight: 700; background: var(--hc-brand-gradient); box-shadow: 0 8px 20px var(--hc-brand-shadow); }
 .logo-area h1 { margin: 18px 0 0; color: #172b4d; font-size: 24px; }
 .logo-area p { margin: 8px 0 0; color: #61728a; font-size: 13px; line-height: 1.6; }
 .login-form { margin: 34px 0 0; }

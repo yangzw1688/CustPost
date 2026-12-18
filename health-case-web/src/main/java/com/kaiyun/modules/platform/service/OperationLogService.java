@@ -68,6 +68,7 @@ public class OperationLogService {
                 value.getDetails(), value.getErrorMessage(), value.getPublicIp(), value.getIpSource());
     }
 
+    /** 校验筛选条件后分页查询审计记录，并按记录时间倒序返回。 */
     @Transactional(readOnly = true)
     public AdminListPage<OperationLogVO> page(OperationLogQuery query) {
         query.validate();
@@ -83,11 +84,11 @@ public class OperationLogService {
         }
         if (query.getFrom() != null) {
             where.append(" AND created_at >= ?");
-            args.add(Timestamp.valueOf(query.getFrom().atStartOfDay()));
+            args.add(Timestamp.valueOf(query.getFromTime()));
         }
         if (query.getTo() != null) {
             where.append(" AND created_at < ?");
-            args.add(Timestamp.valueOf(query.getTo().plusDays(1).atStartOfDay()));
+            args.add(Timestamp.valueOf(query.getUntilTime()));
         }
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM platform_operation_log" + where, Long.class,
                 args.toArray());
@@ -99,6 +100,7 @@ public class OperationLogService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /** 按日志编号查询详情，记录不存在时返回业务错误。 */
     public OperationLogVO detail(long id) {
         if (id <= 0) {
             throw new BusinessException(400, "日志编号不正确");
@@ -110,6 +112,7 @@ public class OperationLogService {
         return values.get(0);
     }
 
+    /** 在给出筛选值时追加参数化的等值条件。 */
     private static void equal(StringBuilder where, List<Object> args, String column, String value) {
         if (!value.isEmpty()) {
             where.append(" AND ").append(column).append(" = ?");
@@ -117,6 +120,7 @@ public class OperationLogService {
         }
     }
 
+    /** 在给出筛选值时追加参数化的包含条件。 */
     private static void contains(StringBuilder where, List<Object> args, String column, String value) {
         if (!value.isEmpty()) {
             where.append(" AND LOCATE(?, ").append(column).append(") > 0");

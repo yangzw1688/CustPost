@@ -53,10 +53,13 @@
         ORDER BY sr.create_time DESC, sr.id DESC
     </select>
 
-    <sql id="paidCases">
+    <sql id="paidCaseFrom">
         FROM case_payment_review pr
         JOIN service_record sr ON sr.id = pr.case_id
         LEFT JOIN service_policy sp ON sp.id = sr.policy_id
+    </sql>
+
+    <sql id="paidCaseFilters">
         WHERE sr.status = 'COMPLETED' AND pr.decision = 'APPROVED'
           AND pr.payout_amount &gt; 0 AND pr.payment_confirmed_at IS NOT NULL
         <if test="query.name != ''">
@@ -68,15 +71,47 @@
     </sql>
 
     <select id="countPaidCases" resultType="long">
-        SELECT COUNT(*) <include refid="paidCases"/>
+        SELECT COUNT(*) <include refid="paidCaseFrom"/> <include refid="paidCaseFilters"/>
     </select>
 
     <select id="selectPaidCases" resultType="com.kaiyun.modules.cases.vo.PaidCaseVO">
         SELECT sr.id, sr.case_title, NULLIF(TRIM(sr.reporter_name), '') AS reporter_name, sr.name AS patient_name,
                sp.policy_no, pr.payout_amount, pr.payment_confirmed_by, pr.payment_confirmed_at, sr.process_remark
-        <include refid="paidCases"/>
+        <include refid="paidCaseFrom"/>
+        <include refid="paidCaseFilters"/>
         ORDER BY pr.payment_confirmed_at DESC, sr.id DESC
         LIMIT #{query.size} OFFSET #{offset}
+    </select>
+
+    <sql id="settlementColumns">
+        sr.id AS case_id, sp.policy_no, c.code AS insurer_code, c.name AS insurer_name,
+        p.code AS project_code, p.name AS project_name, pr.payout_amount, pr.payment_confirmed_at
+    </sql>
+
+    <sql id="settlementScope">
+        <include refid="paidCaseFrom"/>
+        LEFT JOIN service_project p ON p.id=sp.project_id
+        LEFT JOIN insurance_company c ON c.id=p.insurer_id
+        <include refid="paidCaseFilters"/>
+        <if test="query.insurerId != null">AND c.id=#{query.insurerId}</if>
+        <if test="query.projectId != null">AND p.id=#{query.projectId}</if>
+    </sql>
+
+    <select id="countSettlementRows" resultType="long">
+        SELECT COUNT(*) <include refid="settlementScope"/>
+    </select>
+
+    <select id="selectSettlementPage" resultType="com.kaiyun.modules.cases.vo.SettlementRow">
+        SELECT <include refid="settlementColumns"/>
+        <include refid="settlementScope"/>
+        ORDER BY pr.payment_confirmed_at DESC, sr.id DESC
+        LIMIT #{query.size} OFFSET #{offset}
+    </select>
+
+    <select id="selectSettlementRows" resultType="com.kaiyun.modules.cases.vo.SettlementRow" fetchSize="256" resultSetType="FORWARD_ONLY">
+        SELECT <include refid="settlementColumns"/>
+        <include refid="settlementScope"/>
+        ORDER BY pr.payment_confirmed_at, sr.id
     </select>
 
 

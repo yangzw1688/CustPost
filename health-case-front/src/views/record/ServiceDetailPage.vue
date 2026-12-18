@@ -74,7 +74,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Check, CircleCheck, CircleClose, Clock, Document, Loading, Minus, Picture, Refresh, Setting, Tickets, User } from '@element-plus/icons-vue'
 import request from '@/utils/request'
-import { isPdfAttachment } from '@/shared/files/case-files.mjs'
+import { isPdfAttachment } from '@shared/files/case-files.mjs'
 
 const route = useRoute()
 const router = useRouter()

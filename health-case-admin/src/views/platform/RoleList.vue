@@ -111,7 +111,7 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
   gap: 16px;
   padding: clamp(20px, 3vw, 32px);
   border-radius: 14px;
-  background: linear-gradient(110deg, #154c47, #18675d);
+  background: var(--management-hero-bg);
   color: #fff;
 }
 
@@ -123,7 +123,7 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
 
 .role-heading p {
   margin: 8px 0 0;
-  color: #e1f0ee;
+  color: var(--hc-primary-soft);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -144,7 +144,7 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
 }
 
 .permission-link:hover {
-  background: #e6f1ef;
+  background: var(--hc-primary-soft);
 }
 
 .permission-link:focus-visible {
@@ -179,7 +179,7 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background: #e7f3ef;
+  background: var(--hc-primary-soft);
   color: var(--el-color-primary-dark-2);
   font-size: 22px;
 }
@@ -252,7 +252,7 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
 }
 
 .role-comparison thead th {
-  background: #f2f6f8;
+  background: var(--hc-page);
 }
 
 .role-comparison tbody th {
@@ -260,12 +260,12 @@ const grantedExtras = computed(() => extraPermissions.filter(grant => canAccess(
 }
 
 .role-comparison .active-role {
-  background: #eef7f4;
+  background: var(--hc-primary-soft);
   color: var(--el-color-primary-dark-2);
 }
 
 .role-comparison thead .active-role {
-  background: #deefeb;
+  background: var(--el-color-primary-light-8);
 }
 
 .role-note {

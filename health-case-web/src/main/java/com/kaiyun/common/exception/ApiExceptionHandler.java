@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartException;
 public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    /** 将业务异常转换为约定的 HTTP 状态和响应体，并为启用审计的请求附加失败摘要。 */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> business(BusinessException exception, HttpServletRequest request) {
         // 只记录已允许返回给页面的业务提示，不保存异常堆栈或请求参数。
@@ -30,37 +31,44 @@ public class ApiExceptionHandler {
         return error(exception.getStatus(), exception.getMessage());
     }
 
+    /** 将数据库唯一键冲突统一返回为 HTTP 409。 */
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<Result<Void>> duplicate(DuplicateKeyException exception) {
         return error(409, "配置标识已存在，请使用其他标识");
     }
 
+    /** 将请求体解析、参数绑定和类型转换错误统一返回为 HTTP 400。 */
     @ExceptionHandler({BindException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<Result<Void>> invalidParameters(Exception exception) {
         return error(400, "请求参数不正确，请检查后重试");
     }
 
+    /** 对超过上传请求限制的文件返回 HTTP 413。 */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Result<Void>> uploadTooLarge(MaxUploadSizeExceededException exception) {
         return error(413, "上传文件过大，单个文件不能超过10MB，整次上传不能超过100MB");
     }
 
+    /** 对损坏或不完整的 multipart 请求返回可重试的参数错误。 */
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<Result<Void>> invalidUpload(MultipartException exception) {
         return error(400, "上传内容不完整，请重新选择附件后提交");
     }
 
+    /** 对路由不支持的 HTTP 方法返回 HTTP 405。 */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Result<Void>> unsupportedMethod(HttpRequestMethodNotSupportedException exception) {
         return error(405, "请求方式不支持");
     }
 
+    /** 对路由不支持的请求类型返回 HTTP 415。 */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> unsupportedContentType(HttpMediaTypeNotSupportedException exception) {
         return error(415, "请求内容类型不支持");
     }
 
+    /** 记录未预期的异常细节，并向客户端返回统一的 HTTP 500 提示。 */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> unexpected(Exception exception) {
         // 详细异常仅写入日志，避免向页面泄露 SQL、内部路径或连接信息。

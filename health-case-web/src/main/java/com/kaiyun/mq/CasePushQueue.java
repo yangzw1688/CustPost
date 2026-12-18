@@ -41,6 +41,7 @@ public class CasePushQueue {
         }
     }
 
+    /** 应用就绪后开放后台调度，并记录当前传输模式和配置状态。 */
     @EventListener(ApplicationReadyEvent.class)
     public void enableWorker() {
         ready = true;
@@ -48,8 +49,10 @@ public class CasePushQueue {
         if (!isConfigured()) log.warn("赔案推送暂未启用，请检查队列连接参数和接收方配置");
     }
 
+    /** 检测推送接收方和当前所选任务传输方式是否可用。 */
     public boolean isConfigured() { return delivery.isConfigured() && (rabbit == null || rabbit.isConfigured()); }
 
+    /** 锁定案件并新增可受理的手动任务，避免并发提交重复的活动任务。 */
     @Transactional
     public int enqueue(List<Long> ids) {
         int queued = 0;
@@ -64,6 +67,7 @@ public class CasePushQueue {
         return queued;
     }
 
+    /** 随案件状态事务写入独立的推送任务。接收方配置有误时记录失败原因。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueStatusChange(long caseId, String caseStatus) {
         String route;
@@ -77,6 +81,7 @@ public class CasePushQueue {
         insert(caseId, caseStatus, "STATUS_CHANGE", "QUEUED", route, null);
     }
 
+    /** 为案件写入带稳定任务编号、触发来源及接收方指纹的任务记录。 */
     private void insert(long caseId, String caseStatus, String trigger, String status, String route, String error) {
         jdbc.update("INSERT INTO case_push_task (case_id, task_id, trigger_type, case_status, status, attempts, "
                         + "next_attempt_at, updated_at, receiver_fingerprint, last_error) "
@@ -84,15 +89,18 @@ public class CasePushQueue {
                 caseId, UUID.randomUUID().toString(), trigger, caseStatus, status, route, error);
     }
 
+    /** 查询指定案件最近 100 条任务，按创建顺序倒序展示。 */
     public List<PushRecord> history(long caseId) {
         return taskRecords(caseId, 100, false);
     }
 
+    /** 读取案件最后创建的推送任务，供手动推送与重试判断。 */
     private PushRecord latest(long caseId) {
         List<PushRecord> tasks = taskRecords(caseId, 1, true);
         return tasks.isEmpty() ? null : tasks.get(0);
     }
 
+    /** 按案件查询有限条历史任务，写入流程可选择同时加锁。 */
     private List<PushRecord> taskRecords(long caseId, int limit, boolean lock) {
         return jdbc.query("SELECT task_id, trigger_type, case_status, status, attempts, updated_at, last_error "
                         + "FROM case_push_task WHERE case_id = ? ORDER BY task_order DESC LIMIT ?" + (lock ? " FOR UPDATE" : ""),
@@ -100,16 +108,19 @@ public class CasePushQueue {
                         row.getInt(5), row.getTimestamp(6).toLocalDateTime(), row.getString(7)), caseId, limit);
     }
 
+    /** 锁住案件记录，串行化对同一案件的状态写入和手动排队。 */
     private List<String> lockCase(long caseId) {
         // 与状态保存使用同一案件锁，避免并发点击产生重复手动任务。
         return jdbc.query("SELECT status FROM service_record WHERE id = ? FOR UPDATE", (row, index) -> row.getString(1), caseId);
     }
 
+    /** 检查案件是否已有排队、运行或等待重试的任务。 */
     private boolean hasActiveTask(long caseId) {
         return !jdbc.queryForList("SELECT task_id FROM case_push_task WHERE case_id = ? "
                 + "AND status IN ('QUEUED','RUNNING','RETRY_WAIT') LIMIT 1 FOR UPDATE", String.class, caseId).isEmpty();
     }
 
+    /** 将指定失败任务重新排队。保留原任务编号，并按重试时的接收配置更新路由指纹。 */
     @Transactional
     public boolean retry(long caseId, String taskId) {
         if (lockCase(caseId).isEmpty()) return false;
@@ -123,6 +134,7 @@ public class CasePushQueue {
                 + "WHERE case_id = ? AND task_id = ? AND status = 'FAILED'", delivery.routingFingerprint(caseId), caseId, taskId) == 1;
     }
 
+    /** 扫描到期及租约失效的任务，按传输模式执行或向 RabbitMQ 发布唤醒消息。 */
     @Scheduled(fixedDelayString = "${app.case-push.poll-ms:3000}")
     public void poll() {
         if (!ready || !isConfigured()) return;
@@ -140,6 +152,7 @@ public class CasePushQueue {
         }
     }
 
+    /** 短暂占用待发任务并发布唤醒消息。根据 Broker 确认结果调整下次可投递时间。 */
     private boolean publish(Task task) {
         // MySQL 任务行是待发记录。即使确认丢失，也只会用原任务 ID 重新唤醒消费者。
         if (jdbc.update("UPDATE case_push_task SET dispatch_after = TIMESTAMPADD(SECOND, 60, CURRENT_TIMESTAMP) "
@@ -153,6 +166,7 @@ public class CasePushQueue {
         return true;
     }
 
+    /** 按消息提供的案件和任务编号查找当前可运行记录，跳过已完成和未到期的任务。 */
     void consume(long caseId, String taskId) {
         List<Task> tasks = jdbc.query("SELECT case_id, task_id, attempts, receiver_fingerprint FROM case_push_task "
                         + "WHERE case_id = ? AND task_id = ? AND attempts < ? AND " + DUE,
@@ -164,6 +178,7 @@ public class CasePushQueue {
         run(tasks.get(0));
     }
 
+    /** 抢占任务租约，发送通知并根据接收结果更新任务状态。 */
     private void run(Task task) {
         String lease = UUID.randomUUID().toString();
         if (jdbc.update("UPDATE case_push_task SET status = 'RUNNING', attempts = attempts + 1, lease_token = ?, "
@@ -191,6 +206,7 @@ public class CasePushQueue {
         }
     }
 
+    /** 按失败类型、尝试次数及退避时间决定等待重试或标记失败。 */
     private void fail(Task task, String lease, String reason, boolean retryable) {
         if (retryable && task.attempts < RETRY_SECONDS.length) {
             finish(task, lease, "RETRY_WAIT", reason, RETRY_SECONDS[task.attempts]);
@@ -199,6 +215,7 @@ public class CasePushQueue {
         }
     }
 
+    /** 仅在当前租约仍有效时保存任务结果，避免较早的工作器覆盖新一轮处理。 */
     private void finish(Task task, String lease, String status, String reason, long delay) {
         int updated = jdbc.update("UPDATE case_push_task SET status = ?, last_error = ?, next_attempt_at = TIMESTAMPADD(SECOND, ?, CURRENT_TIMESTAMP), "
                         + "lease_token = NULL, lease_until = NULL, updated_at = CURRENT_TIMESTAMP "

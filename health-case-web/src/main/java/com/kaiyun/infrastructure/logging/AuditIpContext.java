@@ -11,25 +11,30 @@ public final class AuditIpContext {
     private static final String SESSION_SNAPSHOT = AuditIpContext.class.getName() + ".snapshot";
     private AuditIpContext() { }
 
+    /** 解析浏览器上报的公网地址并保存到当前请求，供操作审计参考。 */
     public static void report(HttpServletRequest request, String value) {
         request.setAttribute(REPORTED, PublicIpAddress.parse(value));
     }
 
+    /** 将成功登录时浏览器上报的地址保存至已有会话。 */
     public static void rememberLogin(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) session.setAttribute(LOGIN_IP, request.getAttribute(REPORTED));
     }
 
+    /** 在执行操作前复制会话中的登录地址，供退出等可能清除会话信息的请求继续记录。 */
     public static void snapshot(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) request.setAttribute(SESSION_SNAPSHOT, session.getAttribute(LOGIN_IP));
     }
 
+    /** 移除当前会话保存的浏览器登录地址。 */
     public static void clearLogin(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
         if (session != null) session.removeAttribute(LOGIN_IP);
     }
 
+    /** 按连接地址、当前浏览器上报及已有登录快照的顺序选择可用的公网地址，并标注来源。 */
     public static void apply(HttpServletRequest request, OperationLogVO entry, boolean login) {
         String direct = PublicIpAddress.parse(request.getRemoteAddr());
         String reported = PublicIpAddress.parse((String) request.getAttribute(REPORTED));

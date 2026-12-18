@@ -10,6 +10,7 @@ import java.util.List;
 @Mapper
 public interface ServiceRecordImageMapper
         extends BaseMapper<ServiceRecordImage> {
+    /** 确认指定历史附件地址是否归属于该手机号的案件。 */
     @Select("SELECT i.file_url FROM service_record_image i JOIN service_record r ON r.id = i.service_record_id "
             + "WHERE r.phone = #{phone} AND i.file_url = #{url}")
     List<String> findOwnedUrls(@Param("phone") String phone, @Param("url") String url);

@@ -7,6 +7,7 @@ import java.io.IOException;
 
 /** 支持 Vue 深层路由刷新；缺失的接口和静态文件继续返回 404。 */
 public class SpaResourceResolver extends PathResourceResolver {
+    /** 优先查找真实静态文件，只有识别出的页面路由才回退到对应的 Vue 入口。 */
     @Override
     protected Resource getResource(String resourcePath, Resource location) throws IOException {
         // 优先返回真实文件，只有页面路由才能回退到对应的 index.html。

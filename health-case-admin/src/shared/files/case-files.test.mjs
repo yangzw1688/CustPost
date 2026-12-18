@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canUploadCaseFile, isPdfAttachment, MAX_CASE_FILES, MAX_CASE_FILE_SIZE } from './case-files.mjs'
+import { canUploadCaseFile, isPdfAttachment, MAX_CASE_FILES, MAX_CASE_FILE_SIZE } from '../../../../shared/frontend/files/case-files.mjs'
 test('case files support PDF and existing images', () => {
   for (const type of ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp']) assert(canUploadCaseFile({ type, name: 'report' }))
   assert(canUploadCaseFile({ type: '', name: 'REPORT.PDF' }))

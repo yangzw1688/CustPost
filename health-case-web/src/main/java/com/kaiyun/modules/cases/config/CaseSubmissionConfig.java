@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 
 @Configuration
 public class CaseSubmissionConfig {
+    /** 初始化病例提交幂等记录表及线下赔付审核表。 */
     @Bean
     @ConditionalOnProperty(name = "app.case-tasks.initialize-schema", matchIfMissing = true)
     public ApplicationRunner initializeCaseSubmission(DataSource dataSource) {

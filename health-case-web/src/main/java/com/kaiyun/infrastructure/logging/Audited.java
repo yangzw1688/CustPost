@@ -9,5 +9,6 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Audited {
+    /** 指定由平台操作日志拦截器记录的审计动作。 */
     AuditAction value();
 }

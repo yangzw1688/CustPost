@@ -45,6 +45,7 @@ public class ProjectController {
         this.permissions = permissions;
     }
 
+    /** 按关键字、状态及保险公司等条件分页查询项目。 */
     @RequiresFeature(PROJECT_VIEW)
     @GetMapping
     public Result<AdminListPage<Project>> page(ManagementQuery query, HttpServletRequest request) {
@@ -52,6 +53,7 @@ public class ProjectController {
         return Result.success(service.page(query));
     }
 
+    /** 读取项目资料、所属保险公司以及关联业务数量。 */
     @RequiresFeature(PROJECT_VIEW)
     @GetMapping("/{id}")
     public Result<Project> detail(@PathVariable long id, HttpServletRequest request) {
@@ -59,6 +61,7 @@ public class ProjectController {
         return Result.success(service.detail(id));
     }
 
+    /** 新增项目并记录创建结果与归属信息。 */
     @PostMapping
     @Audited(AuditAction.PROJECT_SAVE)
     @RequiresFeature(PROJECT_EDIT)
@@ -66,6 +69,7 @@ public class ProjectController {
         return save(null, input, request);
     }
 
+    /** 按提交版本更新项目资料，已有业务关联时按服务层规则保护归属。 */
     @PutMapping("/{id}")
     @Audited(AuditAction.PROJECT_SAVE)
     @RequiresFeature(PROJECT_EDIT)
@@ -73,6 +77,7 @@ public class ProjectController {
         return save(id, input, request);
     }
 
+    /** 统一执行项目保存并写入审计目标及变更摘要。 */
     private Result<Project> save(Long id, ProjectInput input, HttpServletRequest request) {
         permissions.requireModule(request, PROJECT);
         Project value = service.save(id, input);
@@ -81,6 +86,7 @@ public class ProjectController {
         return Result.success(value);
     }
 
+    /** 查询项目已关联保单。请求可分配列表时，还需保单分配权限。 */
     @RequiresFeature(PROJECT_POLICIES)
     @GetMapping("/{id}/policies")
     public Result<AdminListPage<LinkedPolicy>> policies(@PathVariable long id,
@@ -92,6 +98,7 @@ public class ProjectController {
         return Result.success(service.policies(id, query, available));
     }
 
+    /** 将选中的合格保单关联到指定项目，返回已在该项目下的请求保单数量。 */
     @PutMapping("/{id}/policies")
     @Audited(AuditAction.PROJECT_ASSIGN)
     @RequiresFeature(PROJECT_ASSIGN)
@@ -105,6 +112,7 @@ public class ProjectController {
         return Result.success(count);
     }
 
+    /** 按当前项目归属分页查询相关案件，需要项目和案件查看权限。 */
     @RequiresFeature(PROJECT_CASES)
     @GetMapping("/{id}/cases")
     public Result<AdminListPage<LinkedCase>> cases(@PathVariable long id, ManagementQuery query,

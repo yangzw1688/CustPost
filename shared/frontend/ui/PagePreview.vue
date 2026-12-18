@@ -7,8 +7,8 @@
 </template>
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import PageContent from '@/components/ui/PageContent.vue'
-import NoticeDialog from '@/components/ui/NoticeDialog.vue'
+import PageContent from './PageContent.vue'
+import NoticeDialog from './NoticeDialog.vue'
 const page = ref(null)
 const noticeOpen = ref(false)
 function dismissNotice() {

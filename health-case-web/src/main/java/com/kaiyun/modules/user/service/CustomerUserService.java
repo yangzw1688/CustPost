@@ -1,6 +1,7 @@
 package com.kaiyun.modules.user.service;
 
 import com.kaiyun.common.exception.BusinessException;
+import com.kaiyun.common.validation.MobilePhone;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.modules.user.dto.UserQuery;
 import com.kaiyun.modules.user.vo.CustomerUserVO;
@@ -22,7 +23,7 @@ public class CustomerUserService {
     private static final String PHONES = "SELECT phone FROM customer_user UNION SELECT phone FROM service_record "
             + "UNION SELECT applicant_phone AS phone FROM service_policy UNION SELECT insured_phone AS phone FROM service_policy";
     private static final String BASE = " FROM (" + PHONES + ") u LEFT JOIN customer_user a ON a.phone = u.phone";
-    private static final String VALID_PHONE = " u.phone REGEXP '^1[3-9][0-9]{9}$'";
+    private static final String VALID_PHONE = " u.phone REGEXP '" + MobilePhone.REGEX + "'";
     private static final String COUNTS = " LEFT JOIN (SELECT phone, COUNT(*) AS case_count, "
             + "SUM(CASE WHEN status IN ('PENDING','PROCESSING') THEN 1 ELSE 0 END) AS pending_count, "
             + "SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_count, MAX(create_time) AS latest_case "
@@ -63,6 +64,7 @@ public class CustomerUserService {
                 + "last_login_at = CURRENT_TIMESTAMP, login_count = login_count + 1", phone);
     }
 
+    /** 从登录档案、案件及投保和被保记录中合并用户，并按来源等条件分页查询。 */
     @Transactional(readOnly = true)
     public AdminListPage<CustomerUserVO> page(UserQuery query) {
         query.validate();
@@ -80,11 +82,11 @@ public class CustomerUserService {
         }
         if (query.getFrom() != null) {
             where.append(" AND a.last_login_at >= ?");
-            args.add(Timestamp.valueOf(query.getFrom().atStartOfDay()));
+            args.add(Timestamp.valueOf(query.getFromTime()));
         }
         if (query.getTo() != null) {
             where.append(" AND a.last_login_at < ?");
-            args.add(Timestamp.valueOf(query.getTo().plusDays(1).atStartOfDay()));
+            args.add(Timestamp.valueOf(query.getUntilTime()));
         }
         long total = jdbc.queryForObject("SELECT COUNT(*)" + BASE + where, Long.class, args.toArray());
         int page = query.pageWithin(total);
@@ -96,6 +98,7 @@ public class CustomerUserService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /** 按手机号查询用户资料、登录摘要及关联业务数量。 */
     @Transactional(readOnly = true)
     public CustomerUserVO detail(String phone) {
         validatePhone(phone);
@@ -106,6 +109,7 @@ public class CustomerUserService {
         return rows.get(0);
     }
 
+    /** 分页查询用户作为投保人或被保人关联的保单，同一保单只返回一次。 */
     @Transactional(readOnly = true)
     public AdminListPage<UserPolicyVO> policies(String phone, UserQuery query) {
         requireExists(phone);
@@ -135,6 +139,7 @@ public class CustomerUserService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /** 分页读取以该手机号报案的案件及其保单号。 */
     @Transactional(readOnly = true)
     public AdminListPage<UserCaseVO> cases(String phone, UserQuery query) {
         requireExists(phone);
@@ -159,6 +164,7 @@ public class CustomerUserService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /** 检查手机号是否出现在已登录或已有业务关联的用户集合。 */
     private void requireExists(String phone) {
         validatePhone(phone);
         if (jdbc.queryForObject("SELECT COUNT(*)" + BASE + " WHERE u.phone = ?", Long.class, phone) == 0) {
@@ -166,8 +172,9 @@ public class CustomerUserService {
         }
     }
 
+    /** 校验管理端用户详情查询使用的手机号。 */
     private static void validatePhone(String phone) {
-        if (phone == null || !phone.matches("1[3-9][0-9]{9}")) {
+        if (!MobilePhone.isValid(phone)) {
             throw new BusinessException(400, "用户手机号不正确");
         }
     }

@@ -17,8 +17,9 @@
   </section>
 </template>
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
-import request, { errorMessage } from '@/utils/request'
+import { ref, watch } from 'vue'
+import { usePagedList } from '@/composables/usePagedList'
+import request from '@/utils/request'
 const props = defineProps({
   title: { type: String, required: true },
   endpoint: { type: String, required: true },
@@ -27,35 +28,18 @@ const props = defineProps({
   searchHint: { type: String, default: '输入关键词' }
 })
 const keyword = ref('')
-const rows = ref([])
-const page = ref(1)
 const size = 15
-const total = ref(0)
-const loading = ref(false)
-const error = ref('')
-let controller
+const { rows, page, total, loading, error, load } = usePagedList(
+  (page, signal) => request.get(props.endpoint, {
+    params: { page, size, [props.searchKey]: keyword.value },
+    signal
+  }),
+  { clearOnError: false }
+)
 
-async function load() {
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await request.get(props.endpoint, { params: { page: page.value, size, [props.searchKey]: keyword.value }, signal: current.signal })
-    if (current.signal.aborted) return
-    rows.value = data.data.rows
-    total.value = data.data.total
-    page.value = data.data.page
-  } catch (failure) {
-    if (!current.signal.aborted) error.value = errorMessage(failure)
-  } finally {
-    if (!current.signal.aborted) loading.value = false
-  }
-}
 function search() { page.value = 1; load() }
+defineExpose({ load })
 watch(() => props.endpoint, search, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>
 .tools { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }

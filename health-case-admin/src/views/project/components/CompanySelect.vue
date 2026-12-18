@@ -7,22 +7,19 @@
 </template>
 <script setup>
 /* global defineProps, defineEmits */
-import { onBeforeUnmount, ref, watch } from 'vue'
-import request, { errorMessage } from '@/utils/request'
+import { ref, watch } from 'vue'
+import { useLatestRequest } from '@/composables/useLatestRequest'
+import request from '@/utils/request'
 const props = defineProps({ modelValue: Number, disabled: Boolean })
 defineEmits(['update:modelValue'])
-const options = ref([]), loading = ref(false), error = ref('')
-let controller
-async function search(keyword = '') {
-  controller?.abort()
-  const current = new AbortController(); controller = current; loading.value = true; error.value = ''
-  try {
-    const { data } = await request.get('/api/insurers/options', { params: { keyword, size: 50, selected: props.modelValue }, signal: current.signal })
-    if (!current.signal.aborted) options.value = data.data
-  } catch (failure) { if (!current.signal.aborted) error.value = errorMessage(failure) }
-  finally { if (controller === current) loading.value = false }
+const options = ref([])
+const { loading, error, run } = useLatestRequest()
+
+function search(keyword = '') {
+  return run(signal => request.get('/api/insurers/options', {
+    params: { keyword, size: 50, selected: props.modelValue }, signal
+  }), ({ data }) => { options.value = data.data })
 }
 watch(() => props.modelValue, () => search(), { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 <style scoped>.select-error { display: block; color: #cb5960; font-size: 12px; }</style>

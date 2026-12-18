@@ -50,6 +50,7 @@ public class InsuranceCompanyService {
         this.secrets = secrets;
     }
 
+    /** 按名称、编码、启用状态分页查询保险公司，并补充当前环境的对接状态。 */
     public AdminListPage<Company> page(ManagementQuery query) {
         query.validate();
         String where = " WHERE (LOCATE(LOWER(?),LOWER(c.name))>0 OR LOCATE(LOWER(?),LOWER(c.code))>0)";
@@ -68,6 +69,7 @@ public class InsuranceCompanyService {
                 new BeanPropertyRowMapper<>(Company.class), args.toArray()));
     }
 
+    /** 读取指定保险公司及其当前环境状态。公司不存在时抛出业务异常。 */
     public Company detail(long id) {
         List<Company> rows = jdbc.query(SELECT + " WHERE c.id=?", new BeanPropertyRowMapper<>(Company.class), id);
         if (rows.isEmpty()) {
@@ -76,6 +78,7 @@ public class InsuranceCompanyService {
         return rows.get(0);
     }
 
+    /** 新增公司及测试、生产对接记录，或按版本更新现有资料。公司编码在创建后固定。 */
     @Transactional
     public Company save(Long id, CompanyInput input) {
         String code = code(input.getCode());
@@ -124,27 +127,39 @@ public class InsuranceCompanyService {
         return detail(id);
     }
 
+    /** 在同一次读取流程中返回公司资料及各环境的对接摘要。 */
     @Transactional(readOnly = true)
     public CompanyDetails details(long id) {
         return new CompanyDetails(detail(id), readConnections(id));
     }
 
+    /** 校验公司存在后读取两种环境的对接配置摘要。 */
     public List<Connection> connections(long id) {
         requireCompany(id);
         return readConnections(id);
     }
 
+    /** 读取环境配置。令牌仅通过是否已配置的布尔状态体现。 */
     private List<Connection> readConnections(long id) {
         return jdbc.query(CONNECTION_SELECT + " WHERE company_id=? ORDER BY environment DESC",
                 new BeanPropertyRowMapper<>(Connection.class), id);
     }
 
+    /** 校验配置、推送记录等操作引用的保险公司存在。 */
     private void requireCompany(long id) {
         if (jdbc.queryForList("SELECT id FROM insurance_company WHERE id=?", Long.class, id).isEmpty()) {
             throw new BusinessException(404, "保险公司不存在");
         }
     }
 
+    /**
+     * 加锁校验版本并保存指定环境的地址和鉴权配置。Bearer 令牌加密后持久化。
+     *
+     * @param id 保险公司编号
+     * @param env 对接环境，取 TEST 或 PROD
+     * @param input 对接状态、地址、鉴权方式及可选的新令牌
+     * @return 已保存的配置摘要
+     */
     @Transactional
     public Connection saveConnection(long id, String env, ConnectionInput input) {
         environment(env);
@@ -179,6 +194,7 @@ public class InsuranceCompanyService {
                 new BeanPropertyRowMapper<>(Connection.class), id, env);
     }
 
+    /** 通过案件对应保单的项目归属查询保险公司的推送任务。 */
     public AdminListPage<PushRecord> pushRecords(long id, ManagementQuery query) {
         requireCompany(id);
         query.validate();

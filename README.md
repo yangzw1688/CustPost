@@ -61,7 +61,7 @@ com/kaiyun/
 
 SQL 在 `health-case-web/src/main/resources/db` 下按 `auth`、`cases`、`ui`、`user`、`project`、`platform`、`messaging` 分类；XML 映射在 `resources/mapper` 下按模块分类。运行配置仍在 `resources`，本地配置和 Nacos 模板的填写方式见下文。
 
-用户端 `health-case-front/src/views` 按 `home`、`login`、`submit`、`record`、`policy`、`mine`、`ui`、`error` 分类，页面内容渲染组件放在 `src/components/ui`。管理端 `health-case-admin/src/views` 按业务模块分类，模块专用组件放在该模块的 `components` 中。两个项目各自在 `src/shared` 维护登录、HTTP 和附件工具。
+用户端 `health-case-front/src/views` 按 `home`、`login`、`submit`、`record`、`policy`、`mine`、`ui`、`error` 分类。管理端 `health-case-admin/src/views` 按业务模块分类，模块专用组件放在该模块的 `components` 中。两端共用的登录、HTTP、附件工具和页面渲染组件位于 `shared/frontend`，通过 `@shared` 引用。此目录供两个 Vue 项目在构建时引用。各端在自己的项目目录安装依赖和构建，源码检出时需包含 `shared/frontend`。
 
 ## 独立构建和启动 Vue
 
@@ -262,6 +262,43 @@ ALTER TABLE case_push_task DROP PRIMARY KEY, ADD PRIMARY KEY (task_id);
 预览会提示重复保单号和无效字段所在的行。通过校验并确认后，整批保单和创建记录一同写入数据库。已存在的保单号会阻止整批导入。
 
 导出支持按保单号、被保人、保单状态和创建日期筛选，留空时导出全部保单。单次最多导出 10,000 条到 `.xlsx`。投保人和被保人的手机号、证件号均在服务端脱敏，保留前 3 位和后 4 位，中间以星号替代，7 位及以下全部遮盖。
+
+### 合作保单入站与账号归属
+
+在运行目录的外置 `config/application.properties` 为每个合作方配置独立的入站令牌。方括号内填写已启用的保险公司编码，使用小写。令牌由部署环境提供。
+
+```properties
+app.partner-inbound.tokens[partner-demo]=${PARTNER_DEMO_INBOUND_TOKEN:}
+```
+
+合作方通过 HTTPS 调用 `POST /api/integrations/policies`，请求头为 `X-Partner-Code: partner-demo`、`Authorization: Bearer <入站令牌>` 和 `Content-Type: application/json`。每次传入一份保单。
+
+```json
+{
+  "externalPolicyId": "external-0001",
+  "projectCode": "partner-project",
+  "policyNo": "0000123456",
+  "productName": "健康保险",
+  "status": "ACTIVE",
+  "insuredReference": "subject-0001",
+  "startDate": "2026-12-01",
+  "endDate": "2027-11-30"
+}
+```
+
+`projectCode` 须属于该合作方的有效项目。`status` 接受 `ACTIVE`、`PENDING`、`EXPIRED` 或 `CANCELLED`。`applicantReference` 和 `insuredReference` 至少提供一个，使用合作方内部的不含个人信息的稳定用户标识。外部保单编号及归属标识按大小写不敏感匹配。请省略姓名、手机号和证件号。
+
+同一合作方重复传入相同保单返回 `replay: true`，同一外部编号的内容发生变化时返回 `409`。`bound: true` 表示至少一个归属已绑定，保单可被对应用户查看。获得「绑定合作保单归属」权限的管理员可在「保单管理 → 合作保单传递」查看收单记录和绑定进度，并在「归属绑定」将待绑定标识关联到已登录过用户端的账号。绑定适用于该合作方同一标识的已有及后续保单。绑定后的保单可以在「我的保单」查看，也可按现行规则发起报案。
+
+在同一页面的「对外传递」选择合作方及运行中的项目，可按保单号筛选并下载供交付的脱敏 Excel。文件包含保单号、产品名称、状态、生效日期、失效日期和项目编码。管理员需获得「生成合作方脱敏保单」权限。
+
+应用默认创建合作保单相关表。设置 `app.partner-inbound.initialize-schema=false` 的部署需手动执行 [合作保单建表 SQL](health-case-web/src/main/resources/db/policy/partner_policy.sql)。
+
+### 赔付结算导出与核对
+
+在「案件管理 → 理赔」点击「导出结算账单」，选择赔付确认日期范围，可按保险公司和项目筛选。默认选择上月，支持同一天或跨月，起止两天均计入。导出按筛选范围读取全部已确认赔付记录，包括账单汇总和明细，汇总列出笔数及金额合计。导出文件包含案件号、保单号、公司、项目、确认时间和赔付金额。导出权限在权限管理中单独配置，需先启用「查看已赔付台账」。
+
+在「案件管理 → 赔付账单核对」选择相同的结算范围并上传合作方 Excel。明细工作表首行须包含「案件编号」与「赔付金额（元）」，可使用系统结算账单的明细格式。超过 15 位的案件编号使用文本单元格。页面显示两方的合计与逐笔差异，包括仅系统有记录、仅合作方有记录和金额不一致。单次核对双方账单各支持最多 10,000 笔。使用此功能需开启「查看已赔付台账」和「核对赔付结算账单」。
 
 ### 权限管理
 

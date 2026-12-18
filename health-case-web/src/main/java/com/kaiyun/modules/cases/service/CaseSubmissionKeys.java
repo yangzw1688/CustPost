@@ -23,6 +23,16 @@ public class CaseSubmissionKeys {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 在病例事务内预留同一手机号的提交编号，校验重传内容并返回已保存的案件编号。
+     *
+     * @param key 可选的提交编号
+     * @param form 已规范化的病例字段
+     * @param visitDate 已解析的就诊日期
+     * @param files 本次提交的原始附件
+     * @return 已完成提交的案件编号，首次提交或未使用提交编号时返回空值
+     * @throws java.io.IOException 无法读取附件流时抛出
+     */
     public Long reserve(String key, ServiceRecordSaveDTO form, LocalDate visitDate, MultipartFile[] files) throws IOException {
         if (key == null) return null;
         if (!key.matches("[0-9a-f]{32}")) throw new BusinessException(400, "提交编号无效");
@@ -38,6 +48,7 @@ public class CaseSubmissionKeys {
                 }, form.getPhone(), key);
     }
 
+    /** 将预留的提交编号和实际保存的案件关联，要求与病例写入使用同一个事务。 */
     public void complete(String key, String phone, long caseId) {
         if (key != null && jdbc.update("UPDATE case_submission SET case_id = ? WHERE phone = ? AND request_id = ?",
                 caseId, phone, key) != 1) {
@@ -45,6 +56,7 @@ public class CaseSubmissionKeys {
         }
     }
 
+    /** 流式计算病例字段、附件内容和顺序的摘要，用于区分相同编号下的不同提交。 */
     private static String fingerprint(ServiceRecordSaveDTO form, LocalDate date, MultipartFile[] files) throws IOException {
         MessageDigest digest;
         try {

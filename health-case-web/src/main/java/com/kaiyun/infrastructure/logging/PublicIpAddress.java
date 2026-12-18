@@ -7,6 +7,7 @@ import java.net.UnknownHostException;
 public final class PublicIpAddress {
     private PublicIpAddress() { }
 
+    /** 校验并规范化公网 IPv4 或 IPv6 地址，丢弃不适合作为公网审计字段的值。 */
     public static String parse(String input) {
         if (input == null || input.length() > 64) return null;
         String value = input.trim();

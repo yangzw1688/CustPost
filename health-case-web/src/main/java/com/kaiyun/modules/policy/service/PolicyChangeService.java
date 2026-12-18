@@ -47,6 +47,7 @@ public class PolicyChangeService {
         this.json = json;
     }
 
+    /** 分页读取保单变更申请。指定提交人时限制为其本人申请。 */
     @Transactional(readOnly = true)
     public AdminListPage<Change> page(AdminPageQuery query, String status, String submittedBy) {
         List<Object> args = new ArrayList<>();
@@ -71,6 +72,7 @@ public class PolicyChangeService {
                 + " ORDER BY id DESC LIMIT ? OFFSET ?", this::readChange, args.toArray()));
     }
 
+    /** 取得当前可编辑字段快照，供页面编辑及提交时核对。 */
     @Transactional(readOnly = true)
     public EditablePolicy editablePolicy(long id) {
         ServicePolicy policy = policies.selectById(id);
@@ -80,6 +82,7 @@ public class PolicyChangeService {
         return new EditablePolicy(policy.getPolicyNo(), fieldsOf(policy));
     }
 
+    /** 基于现有保单快照校验变更，拒绝陈旧请求和重复待审申请，并记录提交操作。 */
     @Transactional
     public void submit(long policyId, Submission input, String operator) {
         String reason = remark(input.getReason(), true, "变更原因");
@@ -107,6 +110,7 @@ public class PolicyChangeService {
         log(policyId, "CHANGE_REQUEST", "提交保单变更，等待审核", operator);
     }
 
+    /** 审核待处理申请。批准时核对当前保单快照，在同一事务更新保单和操作记录。 */
     @Transactional
     public void decide(long id, Decision input, String operator) {
         String status = input.getStatus();
@@ -145,6 +149,7 @@ public class PolicyChangeService {
         log(entry.getPolicyId(), "AUDIT", APPROVED.equals(status) ? "保单变更审核通过" : "保单变更已驳回", operator);
     }
 
+    /** 按保单编号加行锁，串行化同一保单的变更提交和批准操作。 */
     private ServicePolicy lockPolicy(long id) {
         ServicePolicy policy = policies.selectOne(new LambdaQueryWrapper<ServicePolicy>()
                 .eq(ServicePolicy::getId, id).last("FOR UPDATE"));
@@ -154,6 +159,7 @@ public class PolicyChangeService {
         return policy;
     }
 
+    /** 读取指定待审核申请，已处理的申请返回状态冲突。 */
     private Change requireChange(long id) {
         List<Change> rows = jdbc.query("SELECT * FROM policy_change_request WHERE id=?", this::readChange, id);
         if (rows.isEmpty()) {
@@ -166,6 +172,7 @@ public class PolicyChangeService {
         return change;
     }
 
+    /** 将变更记录及其前后字段快照映射成详情对象。 */
     private Change readChange(ResultSet row, int index) throws SQLException {
         return new Change(row.getLong("id"), row.getLong("policy_id"), row.getString("policy_no"),
                 decode(row.getString("before_json")), decode(row.getString("after_json")), row.getString("reason"),
@@ -203,6 +210,7 @@ public class PolicyChangeService {
         }
     }
 
+    /** 规范化待变更字段，校验名称、状态、保费和保障日期范围。 */
     private static Fields proposedFields(Fields input) {
         Fields fields = normalize(input);
         if (fields == null || fields.productName == null || fields.productName.trim().isEmpty()
@@ -215,15 +223,10 @@ public class PolicyChangeService {
                 || premium.compareTo(new BigDecimal("10000000000")) >= 0)) {
             throw new BusinessException(400, "保费须为非负金额，最多两位小数");
         }
-        if (outOfRange(fields.startDate) || outOfRange(fields.endDate)
-                || fields.startDate != null && fields.endDate != null && fields.endDate.isBefore(fields.startDate)) {
+        if (PolicyDates.isInvalidPeriod(fields.startDate, fields.endDate)) {
             throw new BusinessException(400, "请填写有效的保险期间，失效日期不能早于生效日期");
         }
         return fields;
-    }
-
-    private static boolean outOfRange(LocalDate date) {
-        return date != null && (date.getYear() < 1000 || date.getYear() > 9999);
     }
 
     private static String remark(String value, boolean required, String label) {
@@ -237,6 +240,7 @@ public class PolicyChangeService {
         return result;
     }
 
+    /** 从现有保单提取变更流程允许编辑的字段，构造比较快照。 */
     private static Fields fieldsOf(ServicePolicy policy) {
         Fields fields = new Fields();
         fields.setProductName(policy.getProductName());
@@ -247,6 +251,7 @@ public class PolicyChangeService {
         return normalize(fields);
     }
 
+    /** 规范化变更字段的文本与金额表示，使快照比较使用一致格式。 */
     private static Fields normalize(Fields fields) {
         if (fields != null && fields.premium != null) {
             fields.premium = fields.premium.stripTrailingZeros();

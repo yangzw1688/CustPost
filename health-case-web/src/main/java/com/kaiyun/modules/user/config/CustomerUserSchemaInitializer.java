@@ -17,6 +17,7 @@ public class CustomerUserSchemaInitializer implements ApplicationRunner {
 
     public CustomerUserSchemaInitializer(DataSource dataSource) { this.dataSource = dataSource; }
 
+    /** 初始化记录用户端成功登录的用户档案表。 */
     @Override
     public void run(ApplicationArguments args) {
         new ResourceDatabasePopulator(new ClassPathResource("db/user/customer_user.sql")).execute(dataSource);

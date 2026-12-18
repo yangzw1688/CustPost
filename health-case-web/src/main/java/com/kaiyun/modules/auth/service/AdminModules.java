@@ -36,6 +36,7 @@ public class AdminModules {
         this.users = users;
     }
 
+    /** 按模块键判断当前授权，在遇到未知模块时返回未授权。 */
     public boolean allows(String module) {
         switch (module) {
             case DASHBOARD: return dashboard;

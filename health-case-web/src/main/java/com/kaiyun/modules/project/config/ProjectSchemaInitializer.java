@@ -24,6 +24,7 @@ public class ProjectSchemaInitializer implements ApplicationRunner {
         this.dataSource = dataSource;
     }
 
+    /** 初始化项目与保险公司结构，并为兼容旧库补充保单项目字段及索引。 */
     @Override
     public void run(ApplicationArguments args) throws SQLException {
         new ResourceDatabasePopulator(new ClassPathResource("db/project/project.sql")).execute(dataSource);

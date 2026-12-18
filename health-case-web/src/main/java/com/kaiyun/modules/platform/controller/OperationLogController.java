@@ -31,6 +31,7 @@ public class OperationLogController {
         this.permissions = permissions;
     }
 
+    /** 根据操作模块、动作、结果等条件分页查询平台审计日志。 */
     @GetMapping
     @RequiresFeature(PLATFORM_LOG)
     public Result<AdminListPage<OperationLogVO>> page(OperationLogQuery query, HttpServletRequest request) {
@@ -38,6 +39,7 @@ public class OperationLogController {
         return Result.success(service.page(query));
     }
 
+    /** 返回审计动作目录，供操作日志页面生成筛选选项。 */
     @GetMapping("/options")
     @RequiresFeature(PLATFORM_LOG)
     public Result<List<ActionOption>> options(HttpServletRequest request) {
@@ -46,6 +48,7 @@ public class OperationLogController {
                 value.getModuleName(), value.name(), value.getLabel())).collect(Collectors.toList()));
     }
 
+    /** 查询指定审计事件的记录及允许展示的操作摘要。 */
     @GetMapping("/{id}")
     @RequiresFeature(PLATFORM_LOG)
     public Result<OperationLogVO> detail(@PathVariable long id, HttpServletRequest request) {

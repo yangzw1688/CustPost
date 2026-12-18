@@ -19,6 +19,7 @@ public class ConfigurationSecretCodec {
     private final SecureRandom random = new SecureRandom();
     public ConfigurationSecretCodec(@Value("${app.integration.encryption-key:}") String key) { configuredKey = key.trim(); }
 
+    /** 使用配置密钥和随机初始化向量加密对接令牌，返回可持久化的密文。 */
     public String encrypt(String value) {
         try {
             byte[] nonce = new byte[12]; random.nextBytes(nonce);
@@ -28,6 +29,7 @@ public class ConfigurationSecretCodec {
             return Base64.getEncoder().encodeToString(ByteBuffer.allocate(nonce.length + encrypted.length).put(nonce).put(encrypted).array());
         } catch (GeneralSecurityException error) { throw new BusinessException(500, "接口令牌加密失败"); }
     }
+    /** 解密保存的对接令牌，供投递工作器构造鉴权头。 */
     public String decrypt(String value) {
         try {
             byte[] encoded = Base64.getDecoder().decode(value);
@@ -39,6 +41,7 @@ public class ConfigurationSecretCodec {
             throw new BusinessException(503, "接口令牌无法解密，请核对部署密钥或重新设置令牌");
         }
     }
+    /** 从配置中解析加密密钥，并校验密钥格式及长度。 */
     private SecretKeySpec key() {
         try {
             byte[] value = Base64.getDecoder().decode(configuredKey);

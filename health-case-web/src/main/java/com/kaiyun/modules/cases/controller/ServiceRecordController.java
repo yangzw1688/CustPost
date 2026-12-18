@@ -57,23 +57,34 @@ public class ServiceRecordController {
         this.admins = admins;
     }
 
+    /**
+     * 提交用户病例表单及附件。归属手机号由当前用户会话确定，重复提交可返回原案件编号。
+     *
+     * @param dto 病例信息、所选保单和可选的请求编号
+     * @param files 随表单上传的 PDF 或图片附件
+     * @param request 当前用户的登录会话
+     * @return 新建或已提交的案件编号
+     */
     @PostMapping("/save")
     public Result<Long> save(ServiceRecordSaveDTO dto,
             @RequestParam(value = "files", required = false) MultipartFile[] files, HttpServletRequest request) throws Exception {
         return Result.success(serviceRecordService.save(dto, files, login.currentUser(request).get("phone")));
     }
 
+    /** 根据当前用户会话返回其服务记录列表。 */
     @GetMapping("/list")
     public Result<List<ServiceRecordListVO>> mine(HttpServletRequest request) {
         return Result.success(serviceRecordService.serviceRecordlist(login.currentUser(request).get("phone")));
     }
 
+    /** 返回管理端兼容列表接口的案件集合，需要案件查看权限。 */
     @GetMapping("/recordList")
     @RequiresFeature(CASE_VIEW)
     public Result<List<AdminServiceRecordListVO>> list() {
         return Result.success(serviceRecordService.adminList());
     }
 
+    /** 分页查询案件。普通查询、进度维护及领款人审核按所选工作台校验功能权限。 */
     @GetMapping("/page")
     public Result<AdminListPage<AdminServiceRecordListVO>> page(AdminListQuery query,
             @RequestParam(name = "workbench", defaultValue = "") String workbench, HttpServletRequest request) {
@@ -83,6 +94,7 @@ public class ServiceRecordController {
         return Result.success(serviceRecordService.adminPage(query));
     }
 
+    /** 分页查询已确认线下赔付的完成案件，以赔付确认时间作为日期筛选口径。 */
     @GetMapping("/paid")
     @RequiresFeature(CASE_PAID)
     public Result<AdminListPage<PaidCaseVO>> paid(AdminListQuery query, HttpServletRequest request) {
@@ -90,24 +102,28 @@ public class ServiceRecordController {
         return Result.success(serviceRecordService.paidPage(query));
     }
 
+    /** 列出已有附件的案件及影像数量，需要理赔影像查看权限。 */
     @GetMapping("/attachment-cases")
     @RequiresFeature(CASE_IMAGES)
     public Result<List<CaseAttachmentSummaryVO>> attachmentCases() {
         return Result.success(serviceRecordService.casesWithAttachments());
     }
 
+    /** 列出案件及最近推送任务的状态，需要赔案推送权限。 */
     @GetMapping("/claim-push-cases")
     @RequiresFeature(CASE_PUSH)
     public Result<List<ClaimPushCaseVO>> claimPushCases() {
         return Result.success(serviceRecordService.listClaimPushCases());
     }
 
+    /** 读取指定案件的附件列表，受理赔影像查看权限控制。 */
     @GetMapping("/{id}/attachments")
     @RequiresFeature(CASE_IMAGES)
     public Result<List<ServiceRecordImage>> attachments(@PathVariable("id") Long id) {
         return Result.success(serviceRecordService.listAttachments(id));
     }
 
+    /** 返回用户有权查看的案件详情。使用管理员身份时，按管理端详情权限返回。 */
     @GetMapping("/{id}")
     public Result<?> detail(@PathVariable("id") Long id, HttpServletRequest request) {
         String phone = login.userPhone(request);
@@ -121,12 +137,14 @@ public class ServiceRecordController {
         return Result.success(view);
     }
 
+    /** 为各案件工作台读取详情。附件只有在管理员具备理赔影像权限时返回。 */
     @GetMapping("/manage/{id}")
     public Result<ServiceRecordDetailVO> manageDetail(@PathVariable Long id, HttpServletRequest request) {
         admins.requireAnyFeature(request, CASE_VIEW, CASE_MAINTAIN, CASE_REVIEW, CASE_PAY, CASE_PAID, CASE_PUSH, CASE_IMAGES);
         return Result.success(serviceRecordService.getDetail(id, null, admins.hasFeature(request, CASE_IMAGES)));
     }
 
+    /** 校验维护或赔付确认权限后保存案件进度。确认赔付与普通进度维护分别授权。 */
     @PutMapping("/manage/{id}/progress")
     @Audited(AuditAction.CASE_PROGRESS)
     public Result<Void> updateProgress(@PathVariable Long id, @RequestBody CaseProgressUpdate input, HttpServletRequest request) {
@@ -138,6 +156,7 @@ public class ServiceRecordController {
         return Result.success();
     }
 
+    /** 完成领款人审核，按审核决定登记赔付金额或驳回意见，并更新案件状态。 */
     @PutMapping("/manage/{id}/review")
     @Audited(AuditAction.CASE_REVIEW)
     @RequiresFeature(CASE_REVIEW)

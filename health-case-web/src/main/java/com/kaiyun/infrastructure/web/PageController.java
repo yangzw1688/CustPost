@@ -12,6 +12,7 @@ public class PageController {
         return "forward:/index.html";
     }
 
+    /** 规范化管理端根路径的尾斜杠，再转发至管理端入口文件。 */
     @GetMapping({"/admin", "/admin/"})
     public String admin(HttpServletRequest request) {
         // Spring 兼容尾斜杠匹配，区分两种地址以避免循环重定向。

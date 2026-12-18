@@ -45,9 +45,7 @@ public class ServicePolicyController {
         this.permissions = permissions;
     }
 
-    /**
-     * 保单列表
-     */
+    /** 返回管理端兼容列表接口的保单集合，需要保单查看权限。 */
     @GetMapping("/policyList")
     @RequiresFeature(POLICY_VIEW)
     public Result<List<ServicePolicy>> list() {
@@ -57,12 +55,14 @@ public class ServicePolicyController {
         );
     }
 
+    /** 根据用户会话手机号查询本人作为投保人或被保人关联的保单。 */
     @GetMapping("/mine")
     public Result<List<MyPolicyVO>> mine(HttpServletRequest request) {
         String phone = loginService.currentUser(request).get("phone");
         return Result.success(servicePolicyService.listForPhone(phone));
     }
 
+    /** 分页查询管理端保单。维护工作台和查询工作台分别校验对应功能权限。 */
     @GetMapping("/page")
     public Result<AdminListPage<ServicePolicy>> page(AdminListQuery query,
             @RequestParam(name = "workbench", defaultValue = "") String workbench, HttpServletRequest request) {
@@ -70,15 +70,14 @@ public class ServicePolicyController {
         return Result.success(servicePolicyService.page(query));
     }
 
+    /** 查询保单操作记录总览，需要保单操作记录查看权限。 */
     @GetMapping("/operationLogList")
     @RequiresFeature(POLICY_LOG)
     public Result<List<PolicyOperationLogVO>> operationLogList() {
         return Result.success(servicePolicyService.operationLogList());
     }
 
-    /**
-     * 保单详情
-     */
+    /** 按编号读取保单及所属项目信息。当前管理员拥有日志查看权限时附带操作记录。 */
     @GetMapping("/{id}")
     @RequiresFeature(POLICY_VIEW)
     public Result<ServicePolicyDetailVO> detail(

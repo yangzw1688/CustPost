@@ -42,6 +42,7 @@ public class AliyunLoginSmsSender implements LoginSmsSender {
                 : new Client(config.setAccessKeyId(accessKeyId.trim()).setAccessKeySecret(accessKeySecret.trim()));
     }
 
+    /** 验证阿里云短信客户端、签名及模板参数是否已配置。 */
     @Override
     public void checkConfiguration() {
         if (client == null || signName.isEmpty() || !templateCode.matches("SMS_[0-9]+")
@@ -50,6 +51,7 @@ public class AliyunLoginSmsSender implements LoginSmsSender {
         }
     }
 
+    /** 将登录验证码填入已配置的模板并提交阿里云，供应商拒绝或调用异常时返回业务错误。 */
     @Override
     public void send(String phone, String code) {
         String status;
@@ -69,6 +71,7 @@ public class AliyunLoginSmsSender implements LoginSmsSender {
         if (!"OK".equals(status)) throw unavailable(status);
     }
 
+    /** 将供应商限流和一般发送失败映射为相应的业务提示。 */
     private BusinessException unavailable(String status) {
         String safeStatus = status != null && status.matches("[A-Za-z0-9_.-]{1,80}") ? status : "UNKNOWN";
         log.warn("Aliyun SMS was not accepted, code={}", safeStatus);

@@ -47,9 +47,10 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { Download, Upload } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
+import { downloadSpreadsheet } from '@/utils/request'
 import { canAccess } from '@/utils/permissions'
 import { policyStatuses } from '@/utils/format'
 import PolicyImportDialog from './components/PolicyImportDialog.vue'
@@ -57,57 +58,21 @@ import PolicyImportDialog from './components/PolicyImportDialog.vue'
 const filters = reactive({ policyNo: '', insuredName: '', status: '', dateRange: null })
 const importVisible = ref(false)
 const imported = ref(false)
-const exporting = ref(false)
-const error = ref('')
-let exportRequest
+const { loading: exporting, error, run } = useLatestRequest()
 
-async function download() {
+function download() {
   if (exporting.value) return
-  exportRequest = new AbortController()
-  const { signal } = exportRequest
-  exporting.value = true
-  error.value = ''
-  try {
+  return run(signal => {
     const [from, to] = filters.dateRange || []
-    const { data, headers } = await request.get('/api/policy/export', {
-      params: {
-        policyNo: filters.policyNo.trim() || undefined,
-        insuredName: filters.insuredName.trim() || undefined,
-        status: filters.status || undefined,
-        from,
-        to
-      },
-      responseType: 'blob',
-      signal,
-      timeout: 60000
-    })
-    if (signal.aborted) return
-    if (!data.type.includes('spreadsheetml.sheet')) throw new Error('导出响应不是 Excel 文件')
-    const url = URL.createObjectURL(data)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = /filename="?([\w-]+\.xlsx)"?/i.exec(headers['content-disposition'] || '')?.[1] || 'policies.xlsx'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } catch (failure) {
-    if (signal.aborted) return
-    const body = failure.response?.data
-    if (body instanceof Blob && body.type.includes('json')) {
-      const result = await body.text().then(JSON.parse).catch(() => null)
-      if (result?.message) {
-        error.value = result.message
-        return
-      }
-    }
-    error.value = errorMessage(failure)
-  } finally {
-    if (!signal.aborted) exporting.value = false
-  }
+    return downloadSpreadsheet('/api/policy/export', {
+      policyNo: filters.policyNo.trim() || undefined,
+      insuredName: filters.insuredName.trim() || undefined,
+      status: filters.status || undefined,
+      from,
+      to
+    }, 'policies.xlsx', signal)
+  })
 }
-
-onBeforeUnmount(() => exportRequest?.abort())
 </script>
 
 <style scoped>

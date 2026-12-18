@@ -23,6 +23,7 @@ public class OperationLogSchemaInitializer implements ApplicationRunner {
 
     public OperationLogSchemaInitializer(DataSource dataSource) { this.dataSource = dataSource; }
 
+    /** 初始化平台操作日志表，为旧库补充公网地址及来源字段。 */
     @Override
     public void run(ApplicationArguments args) throws SQLException {
         ResourceDatabasePopulator script = new ResourceDatabasePopulator(new ClassPathResource("db/platform/operation_log.sql"));
@@ -45,6 +46,7 @@ public class OperationLogSchemaInitializer implements ApplicationRunner {
         }
     }
 
+    /** 增加指定日志列，兼容该列已由其他实例补齐的情况。 */
     private static void add(Statement statement, String definition) throws SQLException {
         try { statement.executeUpdate("ALTER TABLE platform_operation_log ADD COLUMN " + definition); }
         catch (SQLException error) { if (!"42S21".equals(error.getSQLState())) throw error; }

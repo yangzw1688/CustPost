@@ -5,7 +5,11 @@
         <h2>已赔付报案</h2>
         <p>查看已在线下赔付并确认完成的报案。</p>
       </div>
-      <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      <div class="page-actions">
+        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+        <el-button v-if="canAccess('CASE_SETTLEMENT_EXPORT')" :icon="Download" type="primary"
+          @click="settlementVisible = true">导出结算账单</el-button>
+      </div>
     </header>
 
     <el-card shadow="never">
@@ -60,49 +64,28 @@
       <el-pagination v-if="total" :current-page="page" :page-size="size" :total="total" :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper" class="pagination" @current-change="changePage" @size-change="changeSize" />
     </el-card>
+    <SettlementExportDialog v-if="settlementVisible" v-model="settlementVisible" />
   </section>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Refresh, Search } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import { Download, Refresh, Search } from '@element-plus/icons-vue'
+import { usePagedList } from '@/composables/usePagedList'
+import request from '@/utils/request'
 import { formatPayout, maskPhone } from '@/utils/format'
+import { canAccess } from '@/utils/permissions'
+import SettlementExportDialog from './components/SettlementExportDialog.vue'
 
 const router = useRouter()
 const emptyForm = () => ({ name: '', policyNo: '', dates: [] })
 const form = reactive(emptyForm())
-const rows = ref([])
-const page = ref(1)
 const size = ref(10)
-const total = ref(0)
-const loading = ref(false)
-const error = ref('')
+const settlementVisible = ref(false)
 let filters = {}
-let controller
-
-async function load() {
-  controller?.abort()
-  controller = new AbortController()
-  const { signal } = controller
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await request.get('/api/service-record/paid', { params: { ...filters, page: page.value, size: size.value }, signal })
-    if (signal.aborted) return
-    rows.value = data.data.rows
-    page.value = data.data.page
-    total.value = data.data.total
-  } catch (failure) {
-    if (signal.aborted) return
-    error.value = errorMessage(failure)
-    rows.value = []
-    total.value = 0
-  } finally {
-    if (!signal.aborted) loading.value = false
-  }
-}
+const { rows, page, total, loading, error, load } = usePagedList((page, signal) =>
+  request.get('/api/service-record/paid', { params: { ...filters, page, size: size.value }, signal }))
 
 function search() {
   filters = { name: form.name.trim(), policyNo: form.policyNo.trim(), from: form.dates?.[0], to: form.dates?.[1] }
@@ -113,12 +96,13 @@ function reset() { Object.assign(form, emptyForm()); search() }
 function changePage(value) { if (value !== page.value) { page.value = value; load() } }
 function changeSize(value) { if (value !== size.value) { size.value = value; page.value = 1; load() } }
 onMounted(load)
-onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>
 .paid-cases { display: grid; gap: 18px; min-width: 0; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.page-actions .el-button { margin: 0; }
 .page-header h2 { margin: 0 0 6px; font-size: 22px; }
 .page-header p { margin: 0; color: #718592; font-size: 13px; }
 .list-error { margin-bottom: 14px; }

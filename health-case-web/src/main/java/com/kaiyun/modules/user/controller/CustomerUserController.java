@@ -28,6 +28,7 @@ public class CustomerUserController {
         this.service = service; this.permissions = permissions;
     }
 
+    /** 按查询条件分页返回用户及保单、案件关联数量。 */
     @GetMapping
     @RequiresFeature(USER_VIEW)
     public Result<AdminListPage<CustomerUserVO>> page(UserQuery query, HttpServletRequest request) {
@@ -35,6 +36,7 @@ public class CustomerUserController {
         return Result.success(service.page(query));
     }
 
+    /** 按手机号返回用户档案与业务汇总，用于管理端用户详情。 */
     @GetMapping("/{phone}")
     @RequiresFeature(USER_VIEW)
     public Result<CustomerUserVO> detail(@PathVariable String phone, HttpServletRequest request) {
@@ -42,6 +44,7 @@ public class CustomerUserController {
         return Result.success(service.detail(phone));
     }
 
+    /** 在用户关联保单权限及其前置权限生效时，分页查询指定用户的投保及被保记录。 */
     @GetMapping("/{phone}/policies")
     @RequiresFeature(USER_POLICIES)
     public Result<AdminListPage<UserPolicyVO>> policies(@PathVariable String phone, UserQuery query, HttpServletRequest request) {
@@ -50,6 +53,7 @@ public class CustomerUserController {
         return Result.success(service.policies(phone, query));
     }
 
+    /** 在用户关联案件权限及其前置权限生效时，分页查询指定用户的服务记录。 */
     @GetMapping("/{phone}/cases")
     @RequiresFeature(USER_CASES)
     public Result<AdminListPage<UserCaseVO>> cases(@PathVariable String phone, UserQuery query, HttpServletRequest request) {

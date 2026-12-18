@@ -40,6 +40,7 @@ class CasePushDelivery {
         this.authorization = receiver == null ? local.authorization() : "Bearer " + token;
     }
 
+    /** 本机接收模式下，使用已启动的 Web 容器端口和上下文路径构造回调地址。 */
     @EventListener
     public void serverStarted(ServletWebServerInitializedEvent event) {
         if (receiver != null || event.getApplicationContext().getServerNamespace() != null) return;
@@ -52,10 +53,13 @@ class CasePushDelivery {
                 event.getWebServer().getPort());
     }
 
+    /** 判断外部接收地址或本机回调地址是否已经可用。 */
     boolean isConfigured() { return receiver != null || localReceiver != null; }
 
+    /** 读取案件归属的接收配置，计算供推送任务保存的路由指纹。 */
     String routingFingerprint(long caseId) { return fingerprint(projects.deliveryForCase(caseId)); }
 
+    /** 依据接收方标识和地址生成摘要，用于检测自动重试时的路由变化。 */
     private String fingerprint(DeliveryTarget target) {
         if (target == null) return null;
         try {
@@ -65,6 +69,15 @@ class CasePushDelivery {
         } catch (java.security.NoSuchAlgorithmException error) { throw new IllegalStateException(error); }
     }
 
+    /**
+     * 向任务匹配的接收方发送带幂等键的通知，返回 HTTP 状态，供队列区分受理及重试。
+     *
+     * @param taskId 本次推送的稳定任务编号
+     * @param caseId 关联案件编号
+     * @param expectedRoute 创建或人工重试时保存的路由指纹
+     * @return 接收方返回的 HTTP 状态
+     * @throws java.io.IOException 建立连接、发送或读取响应失败，或接收路由已变化
+     */
     int send(String taskId, long caseId, String expectedRoute) throws IOException {
         byte[] body = json.writeValueAsBytes(new CasePushMessage(taskId, Long.toString(caseId)));
         DeliveryTarget company;

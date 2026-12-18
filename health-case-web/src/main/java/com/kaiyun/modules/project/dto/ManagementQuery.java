@@ -14,6 +14,7 @@ public class ManagementQuery extends AdminPageQuery {
     private String status = "";
     private Long insurerId;
 
+    /** 规范化筛选文本，并限制关键字、状态及保险公司编号的取值。 */
     public void validate() {
         keyword = keyword == null ? "" : keyword.trim();
         status = status == null ? "" : status.trim();

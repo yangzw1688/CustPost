@@ -18,6 +18,7 @@ public class UiSchemaInitializer implements ApplicationRunner {
         this.dataSource = dataSource;
         this.enabled = enabled;
     }
+    /** 启动时初始化素材和用户端页面相关数据库结构。 */
     @Override public void run(ApplicationArguments args) throws Exception {
         if (!enabled) return;
         // 仅首次建表时写入默认配置，重启时不恢复管理员已经删除的内容。

@@ -69,7 +69,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { canAccess } from '@/utils/permissions'
@@ -91,6 +91,7 @@ const fields = [
 ]
 const route = useRoute()
 const router = useRouter()
+const refreshAdminTasks = inject('refreshAdminTasks')
 const reviewing = computed(() => Boolean(route.meta.reviewPolicyChanges))
 const status = ref('')
 const selected = ref(null)
@@ -130,6 +131,7 @@ async function decide(status) {
   decisionError.value = ''
   try {
     await request.put('/api/policy/changes/' + selected.value.id + '/decision', { status, remark: remark.value })
+    refreshAdminTasks()
     ElMessage.success(status === 'APPROVED' ? '审核通过，变更已生效' : '已驳回变更')
     selected.value = null
     load()

@@ -84,5 +84,5 @@ onBeforeRouteLeave(() => !saving.value)
 watch(id, load, {immediate:true})
 </script>
 <style scoped>
-.project-page{display:grid;gap:20px}.header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}h2{margin:0 0 8px;font-size:22px}p,.note{color:#7a8799;font-size:13px;line-height:1.8;margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.wide{grid-column:1/-1}.form-grid :deep(.el-select),.form-grid :deep(.el-date-editor){width:100%}.stats{display:grid;grid-template-columns:1fr 1fr;gap:20px}.stats strong{display:block;font-size:28px;color:#087f7b;margin-top:10px}@media(max-width:760px){.form-grid{grid-template-columns:1fr}}
+.project-page{display:grid;gap:20px}.header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}h2{margin:0 0 8px;font-size:22px}p,.note{color:#7a8799;font-size:13px;line-height:1.8;margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.wide{grid-column:1/-1}.form-grid :deep(.el-select),.form-grid :deep(.el-date-editor){width:100%}.stats{display:grid;grid-template-columns:1fr 1fr;gap:20px}.stats strong{display:block;font-size:28px;color:var(--hc-primary-strong);margin-top:10px}@media(max-width:760px){.form-grid{grid-template-columns:1fr}}
 </style>

@@ -47,6 +47,7 @@ public class ProjectService {
         this.companies = companies;
     }
 
+    /** 按名称、编码、保险公司及状态等条件分页查询项目。 */
     public AdminListPage<Project> page(ManagementQuery query) {
         query.validate();
         String where = " WHERE (LOCATE(LOWER(?),LOWER(j.name))>0 OR LOCATE(LOWER(?),LOWER(j.code))>0)";
@@ -69,6 +70,7 @@ public class ProjectService {
                         new BeanPropertyRowMapper<>(Project.class), args.toArray()));
     }
 
+    /** 读取指定项目、所属保险公司及关联保单和案件数量。 */
     public Project detail(long id) {
         List<Project> rows = jdbc.query(SELECT + BASE + " WHERE j.id=?", new BeanPropertyRowMapper<>(Project.class),
                 id);
@@ -78,6 +80,7 @@ public class ProjectService {
         return rows.get(0);
     }
 
+    /** 新增项目或按版本更新资料。已有保单时保护项目所属保险公司。 */
     @Transactional
     public Project save(Long id, ProjectInput input) {
         String code = code(input.getCode());
@@ -155,6 +158,7 @@ public class ProjectService {
         return project;
     }
 
+    /** 返回有效期内且公司启用的运行中项目，供保单导入选择。 */
     public List<Project> options() {
         return jdbc.query("SELECT j.id,j.code,j.name,j.insurer_id,i.name AS insurer_name,j.status" + BASE
                 + " WHERE j.status='ACTIVE' AND i.enabled=TRUE AND (j.start_date IS NULL OR j.start_date<=CURRENT_DATE)"
@@ -162,17 +166,20 @@ public class ProjectService {
                 new BeanPropertyRowMapper<>(Project.class));
     }
 
+    /** 查询保单所属项目。历史保单尚未关联项目时返回空值。 */
     public Project projectForPolicy(long policyId) {
         List<Long> ids = jdbc.query("SELECT project_id FROM service_policy WHERE id=?",
                 (row, index) -> row.getObject(1, Long.class), policyId);
         return ids.isEmpty() || ids.get(0) == null ? null : detail(ids.get(0));
     }
 
+    /** 先锁定项目行，再验证有效期和运行状态，供导入与分配事务使用。 */
     public Project lockActive(long id) {
         jdbc.queryForList("SELECT id FROM service_project WHERE id=? FOR UPDATE", id);
         return requireActive(id);
     }
 
+    /** 按案件所选保单的项目定位启用的保险公司接收方，兼容未分配项目的历史案件。 */
     public DeliveryTarget deliveryForCase(long caseId) {
         List<Long> ids = jdbc.query(
                 "SELECT p.project_id FROM service_record r LEFT JOIN service_policy p ON p.id=r.policy_id WHERE r.id=?",
@@ -184,12 +191,14 @@ public class ProjectService {
         return companies.deliveryTarget(project.getInsurerId());
     }
 
+    /** 逐案检查所属项目和接收方是否满足推送条件。 */
     public void validatePush(List<Long> ids) {
         for (Long id : ids) {
             deliveryForCase(id);
         }
     }
 
+    /** 分页查询项目已关联保单或尚未归属且未报案的可分配保单。 */
     public AdminListPage<LinkedPolicy> policies(long id, ManagementQuery query, boolean available) {
         detail(id);
         query.validate();
@@ -214,6 +223,7 @@ public class ProjectService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /** 按项目对应的保单归属分页查询案件。 */
     public AdminListPage<LinkedCase> cases(long id, ManagementQuery query) {
         detail(id);
         query.validate();
@@ -227,6 +237,13 @@ public class ProjectService {
         return new AdminListPage<>(page, total, rows);
     }
 
+    /**
+     * 锁定有效项目和指定保单，校验归属后批量关联。请求中已归属本项目的保单可重复提交。
+     *
+     * @param projectId 目标项目编号
+     * @param rawIds 准备关联的保单编号
+     * @return 去重后已在目标项目下的请求保单数量
+     */
     @Transactional
     public int assign(long projectId, List<Long> rawIds) {
         lockActive(projectId);

@@ -25,6 +25,7 @@ class RabbitCasePushListener {
         this.queue = queue;
     }
 
+    /** 校验 RabbitMQ 消息格式，调用队列服务处理可运行任务，并按结果确认或拒绝消息。 */
     @RabbitListener(id = RabbitCasePushTransport.LISTENER_ID, queues = "${app.case-push.rabbit-queue:custpost.case-push}",
             autoStartup = "false", ackMode = "MANUAL")
     public void consume(Message message, Channel channel) throws IOException {

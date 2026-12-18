@@ -49,6 +49,7 @@ public class InsuranceCompanyController {
         this.permissions = permissions;
     }
 
+    /** 按管理端筛选条件分页查询保险公司及当前生效环境。 */
     @RequiresFeature(INSURER_VIEW)
     @GetMapping
     public Result<AdminListPage<Company>> page(ManagementQuery query, HttpServletRequest request) {
@@ -56,6 +57,7 @@ public class InsuranceCompanyController {
         return Result.success(service.page(query));
     }
 
+    /** 读取指定保险公司的基本资料及业务汇总。 */
     @RequiresFeature(INSURER_VIEW)
     @GetMapping("/{id}")
     public Result<Company> detail(@PathVariable long id, HttpServletRequest request) {
@@ -63,6 +65,7 @@ public class InsuranceCompanyController {
         return Result.success(service.detail(id));
     }
 
+    /** 读取公司详情。有对接配置权限时附带分环境配置摘要。 */
     @GetMapping("/{id}/details")
     @RequiresFeature(INSURER_VIEW)
     public Result<CompanyDetails> details(@PathVariable long id, HttpServletRequest request) {
@@ -71,6 +74,7 @@ public class InsuranceCompanyController {
                 : new CompanyDetails(service.detail(id), Collections.emptyList()));
     }
 
+    /** 提供项目表单的保险公司选项。已选公司不在当前筛选页时补回该选项。 */
     @GetMapping("/options")
     @RequiresFeature(PROJECT_VIEW)
     public Result<List<CompanyOption>> options(ManagementQuery query,
@@ -85,6 +89,7 @@ public class InsuranceCompanyController {
         return Result.success(options);
     }
 
+    /** 新增保险公司资料并记录操作。生效环境受对接配置权限控制。 */
     @PostMapping
     @Audited(AuditAction.INSURER_SAVE)
     @RequiresFeature(INSURER_EDIT)
@@ -92,6 +97,7 @@ public class InsuranceCompanyController {
         return save(null, input, request);
     }
 
+    /** 按版本号更新公司资料，避免覆盖其他管理员的修改。 */
     @PutMapping("/{id}")
     @Audited(AuditAction.INSURER_SAVE)
     @RequiresFeature(INSURER_EDIT)
@@ -99,6 +105,7 @@ public class InsuranceCompanyController {
         return save(id, input, request);
     }
 
+    /** 统一保存公司资料。缺少对接配置权限时沿用已有环境，新公司使用测试环境。 */
     private Result<Company> save(Long id, CompanyInput input, HttpServletRequest request) {
         if (!permissions.hasFeature(request, INSURER_CONNECTION)) {
             input.setActiveEnvironment(id == null ? "TEST" : service.detail(id).getActiveEnvironment());
@@ -116,6 +123,7 @@ public class InsuranceCompanyController {
         String name;
     }
 
+    /** 读取指定保险公司各环境的对接配置摘要，令牌字段只显示配置状态。 */
     @RequiresFeature(INSURER_CONNECTION)
     @GetMapping("/{id}/connections")
     public Result<List<Connection>> connections(@PathVariable long id, HttpServletRequest request) {
@@ -123,6 +131,7 @@ public class InsuranceCompanyController {
         return Result.success(service.connections(id));
     }
 
+    /** 保存指定环境的接收地址、状态和鉴权配置，记录此次操作。 */
     @PutMapping("/{id}/connections/{environment}")
     @Audited(AuditAction.INSURER_CONNECTION)
     @RequiresFeature(INSURER_CONNECTION)
@@ -136,6 +145,7 @@ public class InsuranceCompanyController {
         return Result.success(value);
     }
 
+    /** 按保险公司当前项目归属，分页查询对应案件的推送任务。 */
     @RequiresFeature(INSURER_PUSH_HISTORY)
     @GetMapping("/{id}/push-records")
     public Result<AdminListPage<PushRecord>> pushes(@PathVariable long id, ManagementQuery query,

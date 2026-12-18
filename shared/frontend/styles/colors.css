@@ -1,0 +1,23 @@
+:root {
+  --hc-primary: #1677ff;
+  --hc-primary-strong: #1260cc;
+  --hc-primary-soft: #e8f1ff;
+  --hc-focus: #81b4fa;
+  --hc-brand-gradient: linear-gradient(135deg, var(--hc-primary), #69b1ff);
+  --hc-brand-shadow: #1677ff2e;
+  --hc-ink: #243850;
+  --hc-secondary: #61728a;
+  --hc-muted: #8592a5;
+  --hc-border: #e6edf5;
+  --hc-canvas: #f2f5fa;
+  --hc-page: #f5f7fa;
+  --hc-surface: #fff;
+
+  --el-color-primary: var(--hc-primary);
+  --el-color-primary-light-3: #5c9fff;
+  --el-color-primary-light-5: #8bbbff;
+  --el-color-primary-light-7: #b9d6ff;
+  --el-color-primary-light-8: #d0e4ff;
+  --el-color-primary-light-9: var(--hc-primary-soft);
+  --el-color-primary-dark-2: var(--hc-primary-strong);
+}

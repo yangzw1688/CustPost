@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAuthClient, safeRedirect, installAuthGuard } from './auth-client.mjs'
+import { createAuthClient, safeRedirect, installAuthGuard } from '../../../../shared/frontend/auth/auth-client.mjs'
 
 function deferred() {
   let resolve, reject

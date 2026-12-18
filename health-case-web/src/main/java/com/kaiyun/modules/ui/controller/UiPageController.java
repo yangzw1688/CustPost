@@ -24,12 +24,14 @@ public class UiPageController {
         this.pages = pages;
     }
 
+    /** 读取管理端页面目录及草稿、发布版本，供编辑器展示。 */
     @GetMapping
     @RequiresFeature(UI_PAGES)
     public Result<List<UiPageService.Summary>> list() {
         return Result.success(pages.list());
     }
 
+    /** 按唯一页面标识创建草稿，返回新页面的管理端详情。 */
     @PostMapping
     @Audited(AuditAction.PAGE_CREATE)
     @RequiresFeature(UI_PAGES)
@@ -39,12 +41,14 @@ public class UiPageController {
         return Result.success(result);
     }
 
+    /** 读取草稿内容与发布版本，供编辑器加载。 */
     @GetMapping("/{slug}")
     @RequiresFeature(UI_PAGES)
     public Result<UiPageService.Detail> detail(@PathVariable String slug, HttpServletRequest request) {
         return Result.success(pages.detail(slug));
     }
 
+    /** 按提交的版本保存草稿，用户端仍展示已发布的页面内容。 */
     @PutMapping("/{slug}")
     @Audited(AuditAction.PAGE_SAVE)
     @RequiresFeature(UI_PAGES)
@@ -54,6 +58,7 @@ public class UiPageController {
         return Result.success(result);
     }
 
+    /** 校验指定版本和引用资源后发布草稿，供用户端读取。 */
     @PostMapping("/{slug}/publish")
     @Audited(AuditAction.PAGE_PUBLISH)
     @RequiresFeature(UI_PUBLISH)
@@ -63,6 +68,7 @@ public class UiPageController {
         return Result.success(result);
     }
 
+    /** 下线指定版本的页面，保留草稿以供后续编辑。 */
     @PostMapping("/{slug}/unpublish")
     @Audited(AuditAction.PAGE_UNPUBLISH)
     @RequiresFeature(UI_PUBLISH)
@@ -72,6 +78,7 @@ public class UiPageController {
         return Result.success(result);
     }
 
+    /** 按页面标识和版本删除页面。仍被其他发布页面的启用模块链接时会拒绝删除。 */
     @DeleteMapping("/{slug}")
     @Audited(AuditAction.PAGE_DELETE)
     @RequiresFeature(UI_PUBLISH)
@@ -81,6 +88,7 @@ public class UiPageController {
         return Result.success();
     }
 
+    /** 按页面标识读取已发布内容及可用图片地址，草稿不可通过此接口获取。 */
     @GetMapping("/{slug}/content")
     public Result<UiPageService.Published> content(@PathVariable String slug) {
         return Result.success(pages.content(slug));

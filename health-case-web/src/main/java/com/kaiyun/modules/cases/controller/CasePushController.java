@@ -32,12 +32,20 @@ public class CasePushController {
         this.projects = projects;
     }
 
+    /** 返回赔案推送任务概览及队列是否已配置的状态，供管理端展示操作入口。 */
     @GetMapping
     @RequiresFeature(CASE_PUSH)
     public Result<Overview> overview() {
         return Result.success(new Overview(queue.isConfigured(), records.listClaimPushCases()));
     }
 
+    /**
+     * 为选中的有效案件提交手动推送任务。返回实际进入队列的数量，投递结果需查询任务状态。
+     *
+     * @param ids 要提交的案件编号，单次支持 1 至 100 个
+     * @param request 管理端鉴权及操作审计上下文
+     * @return 新建的推送任务数量
+     */
     @PostMapping
     @Audited(AuditAction.CASE_PUSH)
     @RequiresFeature(CASE_PUSH)
@@ -55,6 +63,7 @@ public class CasePushController {
         return Result.success(count);
     }
 
+    /** 将指定案件最近一条处于失败状态的任务重新排队。 */
     @PostMapping("/{caseId}/retry")
     @Audited(AuditAction.CASE_RETRY)
     @RequiresFeature(CASE_PUSH)
@@ -62,12 +71,14 @@ public class CasePushController {
         return requeue(caseId, null, request);
     }
 
+    /** 按创建时间倒序返回指定案件最近 100 条推送任务。 */
     @GetMapping("/{caseId}/tasks")
     @RequiresFeature(CASE_PUSH)
     public Result<List<CasePushQueue.PushRecord>> history(@PathVariable long caseId) {
         return Result.success(queue.history(caseId));
     }
 
+    /** 以案件编号和规范 UUID 定位失败任务，保留原任务编号并安排重新投递。 */
     @PostMapping("/{caseId}/tasks/{taskId}/retry")
     @Audited(AuditAction.CASE_RETRY)
     @RequiresFeature(CASE_PUSH)
@@ -78,6 +89,7 @@ public class CasePushController {
         return requeue(caseId, taskId, request);
     }
 
+    /** 统一校验队列配置与任务状态，并记录重试操作。 */
     private Result<Void> requeue(long caseId, String taskId, HttpServletRequest request) {
         requireReceiver();
         PlatformOperationLog.result(request, "案件/" + caseId, null, null);
@@ -86,6 +98,7 @@ public class CasePushController {
         return Result.success();
     }
 
+    /** 在接收方或所选队列尚未配置时拒绝新推送及手动重试。 */
     private void requireReceiver() {
         if (!queue.isConfigured()) throw new BusinessException(503, "请先配置赔案推送接收方和所选队列连接");
     }

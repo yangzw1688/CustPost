@@ -93,10 +93,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import AdminPasswordForm from '@/components/AdminPasswordForm.vue'
+import { useLatestRequest } from '@/composables/useLatestRequest'
 import { auth, PHONE_PATTERN } from '@/utils/auth'
 import { adminRoleLabel, moduleOptions } from '@/utils/permissions'
 import request, { errorMessage, getList } from '@/utils/request'
@@ -107,9 +108,8 @@ const catalog = ref([])
 const catalogByModule = computed(() => Object.fromEntries(
   moduleOptions.map(module => [module.key, catalog.value.filter(feature => feature.module === module.key)])
 ))
-const loading = ref(false)
+const { loading, error, run } = useLatestRequest()
 const saving = ref(false)
-const error = ref('')
 const formError = ref('')
 const phoneError = ref('')
 const credentialError = ref('')
@@ -118,29 +118,15 @@ const editing = ref(false)
 const passwordDialog = ref(false)
 const passwordSaving = ref(false)
 const form = reactive({ phone: '', modules: {}, features: [], adminPassword: '', superAdmin: false })
-let pending
-
-async function load() {
+function load() {
   if (!auth.user?.superAdmin) return
-  pending?.abort()
-  pending = new AbortController()
-  const { signal } = pending
-  loading.value = true
-  error.value = ''
-  try {
-    const [result, available] = await Promise.all([
-      getList(path, { signal }),
-      catalog.value.length ? catalog.value : getList(path + '/features', { signal })
-    ])
-    if (!signal.aborted) {
-      rows.value = result
-      catalog.value = available
-    }
-  } catch (failure) {
-    if (!signal.aborted) error.value = errorMessage(failure)
-  } finally {
-    if (!signal.aborted) loading.value = false
-  }
+  return run(signal => Promise.all([
+    getList(path, { signal }),
+    catalog.value.length ? catalog.value : getList(path + '/features', { signal })
+  ]), ([result, available]) => {
+    rows.value = result
+    catalog.value = available
+  })
 }
 
 function edit(row) {
@@ -236,7 +222,6 @@ async function revoke(phone) {
 }
 
 onMounted(load)
-onBeforeUnmount(() => pending?.abort())
 </script>
 
 <style scoped>

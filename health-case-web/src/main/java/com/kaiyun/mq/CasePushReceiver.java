@@ -31,10 +31,12 @@ class CasePushReceiver {
         this.authorization = "Bearer " + token;
     }
 
+    /** 返回发送端调用本机接收接口时所需的进程内鉴权头。 */
     String authorization() {
         return authorization;
     }
 
+    /** 校验接收接口的 Bearer 令牌，无效时拒绝通知。 */
     void authenticate(String supplied) {
         if (supplied == null || !MessageDigest.isEqual(authorization.getBytes(StandardCharsets.UTF_8),
                 supplied.getBytes(StandardCharsets.UTF_8))) {
@@ -42,6 +44,7 @@ class CasePushReceiver {
         }
     }
 
+    /** 核对案件和任务的对应关系，并以任务编号幂等保存受理回执。 */
     @Transactional
     public void receive(String taskId, long caseId) {
         Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM case_push_task task "

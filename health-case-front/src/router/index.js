@@ -1,9 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { authClient } from '@/utils/auth'
-import { installAuthGuard } from '@/shared/auth/auth-client.mjs'
+import { installAuthGuard } from '@shared/auth/auth-client.mjs'
 import { onUnauthorized } from '@/utils/request'
 const routes = [
-  { path: '/page-preview', name: 'PagePreview', component: () => import('@/views/ui/PagePreview.vue'), meta: { title: '页面预览', public: true } },
+  { path: '/page-preview', name: 'PagePreview', component: () => import('@shared/ui/PagePreview.vue'), meta: { title: '页面预览', public: true } },
   { path: '/pages/:slug([a-z][a-z0-9-]*)', name: 'ManagedPage', component: () => import('@/views/ui/ManagedPage.vue'), meta: { title: '服务页面' } },
   { path: '/login', name: 'Login', component: () => import('@/views/login/LoginPage.vue'), meta: { title: '手机号登录', public: true } },
   { path: '/', name: 'Home', component: () => import('@/views/home/HomePage.vue'), meta: { title: '健康服务' } },

@@ -38,6 +38,7 @@ public class PolicyExportService {
         this.policies = policies;
     }
 
+    /** 按筛选条件生成保单 Excel。服务端遮盖手机号与证件号，并将保单号保留为文本。 */
     public byte[] export(String policyNo, String insuredName, String status, LocalDate from, LocalDate to)
             throws IOException {
         policyNo = policyNo.trim();
@@ -60,14 +61,32 @@ public class PolicyExportService {
                 .apply(!insuredName.isEmpty(), "insured_name LIKE {0} ESCAPE '!'", literalPattern(insuredName))
                 .eq(!status.isEmpty(), ServicePolicy::getStatus, status)
                 .ge(from != null, ServicePolicy::getCreateTime, from == null ? null : from.atStartOfDay())
-                .lt(upperBound != null, ServicePolicy::getCreateTime, upperBound)
-                .orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId)
-                .last("LIMIT " + (MAX_ROWS + 1));
+                .lt(upperBound != null, ServicePolicy::getCreateTime, upperBound);
+        return write(records(query), values(), null);
+    }
+
+    /** 为指定项目生成对外交换文件，仅查询和输出允许传递的业务字段。 */
+    public byte[] exportForPartner(long projectId, String projectCode, String policyNo) throws IOException {
+        String number = policyNo.trim();
+        if (number.length() > 64) throw new BusinessException(400, "保单号过长");
+        LambdaQueryWrapper<ServicePolicy> query = new LambdaQueryWrapper<ServicePolicy>()
+                .select(ServicePolicy::getPolicyNo, ServicePolicy::getProductName, ServicePolicy::getStatus,
+                        ServicePolicy::getStartDate, ServicePolicy::getEndDate)
+                .eq(ServicePolicy::getProjectId, projectId)
+                .apply(!number.isEmpty(), "policy_no LIKE {0} ESCAPE '!'", literalPattern(number));
+        PolicyImportField[] columns = {POLICY_NO, PRODUCT_NAME, STATUS, START_DATE, END_DATE};
+        return write(records(query), columns, projectCode);
+    }
+
+    private List<ServicePolicy> records(LambdaQueryWrapper<ServicePolicy> query) {
+        query.orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId).last("LIMIT " + (MAX_ROWS + 1));
         List<ServicePolicy> records = policies.selectList(query);
         if (records.isEmpty()) throw new BusinessException(404, "没有符合条件的保单");
         if (records.size() > MAX_ROWS) throw new BusinessException(400, "最多导出 10000 条，请缩小筛选范围");
+        return records;
+    }
 
-        PolicyImportField[] columns = values();
+    private byte[] write(List<ServicePolicy> records, PolicyImportField[] columns, String projectCode) throws IOException {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("保单");
             sheet.createFreezePane(0, 1);
@@ -77,7 +96,7 @@ public class PolicyExportService {
                 header.createCell(i).setCellValue(columns[i].getLabel());
             }
             sheet.setColumnWidth(columns.length, 22 * 256);
-            header.createCell(columns.length).setCellValue("创建时间");
+            header.createCell(columns.length).setCellValue(projectCode == null ? "创建时间" : "项目编码");
             for (int i = 0; i < records.size(); i++) {
                 Row row = sheet.createRow(i + 1);
                 ServicePolicy policy = records.get(i);
@@ -95,7 +114,9 @@ public class PolicyExportService {
                         cell.setCellValue(value.toString());
                     }
                 }
-                if (policy.getCreateTime() != null) {
+                if (projectCode != null) {
+                    row.createCell(columns.length).setCellValue(projectCode);
+                } else if (policy.getCreateTime() != null) {
                     row.createCell(columns.length).setCellValue(CREATED_TIME.format(policy.getCreateTime()));
                 }
             }
@@ -104,6 +125,7 @@ public class PolicyExportService {
         }
     }
 
+    /** 遮盖个人号码的中间部分，对较短号码隐藏全部内容。 */
     private static String maskNumber(String value) {
         String text = value.trim();
         int length = text.length();
@@ -114,6 +136,7 @@ public class PolicyExportService {
         return showEnds ? text.substring(0, 3) + stars + text.substring(length - 4) : stars;
     }
 
+    /** 构造按字面匹配的 LIKE 模式，转义通配符和转义符。 */
     private static String literalPattern(String value) {
         return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }

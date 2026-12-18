@@ -29,6 +29,7 @@ public class AdminPermissionSchemaInitializer implements ApplicationRunner {
         this.dataSource = dataSource;
     }
 
+    /** 初始化权限表，为旧库补齐模块开关、超级管理员和细分授权字段。 */
     @Override
     public void run(ApplicationArguments args) throws SQLException {
         try (Connection connection = dataSource.getConnection()) {

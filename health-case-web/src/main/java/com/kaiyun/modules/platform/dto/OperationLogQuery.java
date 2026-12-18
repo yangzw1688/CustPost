@@ -2,28 +2,24 @@ package com.kaiyun.modules.platform.dto;
 
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.infrastructure.logging.AuditAction;
-import com.kaiyun.common.pagination.AdminPageQuery;
+import com.kaiyun.common.pagination.AdminDateRangeQuery;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
-import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
 import java.util.Arrays;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
-public class OperationLogQuery extends AdminPageQuery {
+public class OperationLogQuery extends AdminDateRangeQuery {
     private String module = "";
     private String action = "";
     private String operator = "";
     private String target = "";
     private String result = "";
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate from;
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate to;
 
+    /** 规范化审计筛选条件，遮盖手机号并校验动作、结果和日期范围。 */
     public void validate() {
         module = text(module, 32);
         action = text(action, 64);
@@ -37,7 +33,8 @@ public class OperationLogQuery extends AdminPageQuery {
             throw invalid("请选择有效的操作类型");
         }
         if (!result.isEmpty() && !"SUCCESS".equals(result) && !"FAILURE".equals(result)) throw invalid("请选择有效的操作结果");
-        if (from != null && to != null && to.isBefore(from)) throw invalid("结束日期不能早于开始日期");
+        if (hasReversedDateRange()) throw invalid("结束日期不能早于开始日期");
+        LocalDate to = getTo();
         if (to != null && to.getYear() >= 9999) throw invalid("结束日期超出支持范围");
     }
 

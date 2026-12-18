@@ -84,7 +84,7 @@ import { useRouter } from 'vue-router'
 import { ArrowLeft, CircleCheck, Close, Document, Loading, Plus, Warning } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { auth } from '@/utils/auth'
-import { MAX_CASE_FILES, MAX_CASE_FILE_SIZE, isPdfAttachment, canUploadCaseFile } from '@/shared/files/case-files.mjs'
+import { MAX_CASE_FILES, MAX_CASE_FILE_SIZE, isPdfAttachment, canUploadCaseFile } from '@shared/files/case-files.mjs'
 
 const router = useRouter()
 const form = reactive({ name: '', reporterName: '', policyId: '', caseTitle: '', caseDescription: '' })

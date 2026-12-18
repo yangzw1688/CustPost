@@ -90,13 +90,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Back, Document } from '@element-plus/icons-vue'
-import request, { errorMessage } from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
+import request from '@/utils/request'
 import { caseStatusInfo, formatDate, formatDateTime, formatPayout, maskPhone } from '@/utils/format'
 import { canAccess } from '@/utils/permissions'
-import { isPdfAttachment } from '@/shared/files/case-files.mjs'
+import { isPdfAttachment } from '@shared/files/case-files.mjs'
 import CaseActions from './components/CaseActions.vue'
 import CaseReviewDialog from './components/CaseReviewDialog.vue'
 import CaseProgressDialog from './components/CaseProgressDialog.vue'
@@ -104,11 +105,10 @@ import CaseProgressDialog from './components/CaseProgressDialog.vue'
 const route = useRoute()
 const router = useRouter()
 const record = ref(null)
-const loading = ref(false)
-const error = ref('')
+const { loading, error, run, cancel } = useLatestRequest()
 const editing = ref(null)
-let controller
 const origins = {
+  Dashboard: '数据统计',
   CaseList: '案件列表', CaseQuery: '综合查询', CaseMaintain: '案件维护',
   PayeeReview: '领款人审核', CaringClaim: '已赔付报案', ClaimPush: '赔案推送', ClaimImage: '理赔影像'
 }
@@ -126,27 +126,18 @@ function goBack() {
   router.push({ name: fromPage.value, query: filters })
 }
 
-async function load() {
-  controller?.abort()
+function load() {
   const id = route.params.id
-  if (!id) return
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await request.get('/api/service-record/manage/' + encodeURIComponent(id), { signal: current.signal })
-    if (!current.signal.aborted) record.value = data.data
-  } catch (failure) {
-    if (!current.signal.aborted) error.value = errorMessage(failure)
-  } finally {
-    if (!current.signal.aborted) loading.value = false
+  if (!id) {
+    cancel()
+    return
   }
+  return run(signal => request.get('/api/service-record/manage/' + encodeURIComponent(id), { signal }),
+    ({ data }) => { record.value = data.data })
 }
 function edit(kind, record) { editing.value = { kind, record } }
 function reloadAfterEdit() { editing.value = null; return load() }
 watch(() => route.params.id, () => { record.value = null; editing.value = null; load() }, { immediate: true })
-onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>

@@ -44,6 +44,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
         );
     }
 
+    /** 先统计匹配保单并校正页码，再查询列表展示所需字段。 */
     @Override
     public AdminListPage<ServicePolicy> page(AdminListQuery query) {
         LambdaQueryWrapper<ServicePolicy> criteria = new LambdaQueryWrapper<ServicePolicy>()
@@ -72,6 +73,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
                 .stream().map(MyPolicyVO::new).collect(Collectors.toList());
     }
 
+    /** 在校验投保人或被保人归属的同时锁定保单，避免病例提交期间项目归属被修改。 */
     @Override
     public Long lockOwnedPolicyProject(Long id, String phone) {
         if (id == null || id <= 0) throw new BusinessException(400, "请选择本人的保单");
@@ -86,6 +88,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
         return policy.getProjectId();
     }
 
+    /** 使用统一的投保人或被保人手机号条件，保持我的保单和案件提交的归属规则一致。 */
     private LambdaQueryWrapper<ServicePolicy> forPhone(String phone) {
         return new LambdaQueryWrapper<ServicePolicy>()
                 .and(query -> query.eq(ServicePolicy::getApplicantPhone, phone)
