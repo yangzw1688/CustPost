@@ -1,5 +1,6 @@
 package com.kaiyun.modules.platform.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.infrastructure.logging.PublicIpAddress;
@@ -71,6 +72,7 @@ public class OperationLogService {
     /** 校验筛选条件后分页查询审计记录，并按记录时间倒序返回。 */
     @Transactional(readOnly = true)
     public AdminListPage<OperationLogVO> page(OperationLogQuery query) {
+        DataScope.current().requireAll();
         query.validate();
         StringBuilder where = new StringBuilder(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
@@ -102,6 +104,7 @@ public class OperationLogService {
 
     /** 按日志编号查询详情，记录不存在时返回业务错误。 */
     public OperationLogVO detail(long id) {
+        DataScope.current().requireAll();
         if (id <= 0) {
             throw new BusinessException(400, "日志编号不正确");
         }

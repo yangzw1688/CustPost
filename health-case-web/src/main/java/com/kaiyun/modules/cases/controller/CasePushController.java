@@ -55,6 +55,7 @@ public class CasePushController {
             throw new BusinessException(400, "每次请选择 1 至 100 个有效案件");
         }
         List<Long> existing = records.existingCaseIds(ids);
+        if (existing.size() != ids.stream().distinct().count()) throw new BusinessException(404, "部分案件不存在或不在授权范围");
         projects.validatePush(existing);
         int count = queue.enqueue(existing);
         PlatformOperationLog.result(request, "赔案批量推送", null, null);
@@ -75,6 +76,7 @@ public class CasePushController {
     @GetMapping("/{caseId}/tasks")
     @RequiresFeature(CASE_PUSH)
     public Result<List<CasePushQueue.PushRecord>> history(@PathVariable long caseId) {
+        requireVisible(caseId);
         return Result.success(queue.history(caseId));
     }
 
@@ -93,9 +95,14 @@ public class CasePushController {
     private Result<Void> requeue(long caseId, String taskId, HttpServletRequest request) {
         requireReceiver();
         PlatformOperationLog.result(request, "案件/" + caseId, null, null);
+        requireVisible(caseId);
         if (!queue.retry(caseId, taskId)) throw new BusinessException(409, "只有失败的任务可以重试");
         if (taskId != null) PlatformOperationLog.details(request, "推送任务 " + taskId);
         return Result.success();
+    }
+
+    private void requireVisible(long id) {
+        if (records.existingCaseIds(java.util.Collections.singletonList(id)).isEmpty()) throw new BusinessException(404, "案件不存在");
     }
 
     /** 在接收方或所选队列尚未配置时拒绝新推送及手动重试。 */

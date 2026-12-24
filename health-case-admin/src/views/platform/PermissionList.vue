@@ -4,13 +4,17 @@
       <template #header>
         <div class="toolbar">
           <h1>权限管理</h1>
-          <div v-if="auth.user?.superAdmin">
+          <div v-if="canManage">
             <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
             <el-button type="primary" :icon="Plus" :disabled="!catalog.length" @click="edit()">添加管理员</el-button>
           </div>
         </div>
       </template>
       <el-alert v-if="!auth.user?.superAdmin" title="请使用超级管理员账号和密码登录后管理权限" type="warning" show-icon :closable="false" />
+      <div v-else-if="!canManage">
+        <el-alert title="请联系拥有全部数据范围的超级管理员调整权限。" type="info" :closable="false" />
+        <el-button text type="primary" @click="passwordDialog = true">修改密码</el-button>
+      </div>
       <template v-else>
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
         <el-table v-loading="loading" :data="rows" row-key="phone">
@@ -25,6 +29,9 @@
               <span v-if="row.superAdmin">全部模块</span>
               <span v-else>{{ enabledModules(row) }}</span>
             </template>
+          </el-table-column>
+          <el-table-column label="数据范围" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ scopeLabel(row.dataScope) }}</template>
           </el-table-column>
           <el-table-column label="权限设置" min-width="150">
             <template #default="{ row }">
@@ -51,7 +58,19 @@
             <el-radio :value="true">超级管理员</el-radio>
           </el-radio-group>
         </el-form-item>
-        <p v-if="form.superAdmin" class="role-note">超级管理员拥有全部模块和功能权限。</p>
+        <el-form-item label="业务数据范围">
+          <el-radio-group v-model="form.all">
+            <el-radio :value="false">指定保险公司或项目</el-radio>
+            <el-radio :value="true">全部数据</el-radio>
+          </el-radio-group>
+          <el-select v-if="!form.all" v-model="form.scope" multiple filterable clearable
+            placeholder="选择公司或项目，留空时无业务数据权限" style="width: 100%">
+            <el-option v-for="item in options" :key="item.value" :value="item.value" :label="item.label" />
+          </el-select>
+          <small v-if="!form.all">选择公司会包含其当前及今后的所有项目。仅选择项目时，只能访问对应项目数据。</small>
+          <small v-else>包含未关联项目的历史数据。</small>
+        </el-form-item>
+        <p v-if="form.superAdmin" class="role-note">超级管理员仍受数据范围限制。管理其他账号需拥有全部数据范围。</p>
         <fieldset v-else class="feature-groups">
           <legend>模块和功能权限</legend>
           <section v-for="module in moduleOptions" :key="module.key" class="feature-group">
@@ -99,12 +118,19 @@ import { Plus, Refresh } from '@element-plus/icons-vue'
 import AdminPasswordForm from '@/components/AdminPasswordForm.vue'
 import { useLatestRequest } from '@/composables/useLatestRequest'
 import { auth, PHONE_PATTERN } from '@/utils/auth'
-import { adminRoleLabel, moduleOptions } from '@/utils/permissions'
+import { adminRoleLabel, allData, moduleOptions } from '@/utils/permissions'
 import request, { errorMessage, getList } from '@/utils/request'
 
 const path = '/api/admin/permissions'
 const rows = ref([])
 const catalog = ref([])
+const canManage = computed(() => auth.user?.superAdmin && allData())
+const options = ref([])
+function scopeLabel(scope) {
+  if (scope === 'ALL') return '全部数据'
+  if (!scope) return '未授权'
+  return scope.split(',').map(key => options.value.find(item => item.value === key)?.label || key).join('、')
+}
 const catalogByModule = computed(() => Object.fromEntries(
   moduleOptions.map(module => [module.key, catalog.value.filter(feature => feature.module === module.key)])
 ))
@@ -119,11 +145,18 @@ const passwordDialog = ref(false)
 const passwordSaving = ref(false)
 const form = reactive({ phone: '', modules: {}, features: [], adminPassword: '', superAdmin: false })
 function load() {
-  if (!auth.user?.superAdmin) return
+  if (!canManage.value) return
   return run(signal => Promise.all([
     getList(path, { signal }),
+    getList(path + '/scopes', { signal }),
     catalog.value.length ? catalog.value : getList(path + '/features', { signal })
-  ]), ([result, available]) => {
+  ]), ([result, directory, available]) => {
+    const choices = new Map()
+    for (const item of directory) {
+      choices.set('C:' + item.insurerId, item.insurerName + ' · 全部项目')
+      if (item.projectId) choices.set('P:' + item.projectId, item.insurerName + ' · ' + item.projectName)
+    }
+    options.value = Array.from(choices, ([value, label]) => ({ value, label }))
     rows.value = result
     catalog.value = available
   })
@@ -133,6 +166,8 @@ function edit(row) {
   editing.value = Boolean(row)
   Object.assign(form, {
     phone: row?.phone || '',
+    all: row?.dataScope === 'ALL',
+    scope: row?.dataScope && row.dataScope !== 'ALL' ? row.dataScope.split(',') : [],
     modules: Object.fromEntries(moduleOptions.map(module => [module.key, row?.modules?.[module.key] === true])),
     features: [...(row?.features || [])],
     adminPassword: '',
@@ -184,6 +219,7 @@ async function save() {
     await request.put(path + '/' + phone, {
       modules: form.modules,
       features: form.features,
+      dataScope: form.all ? 'ALL' : form.scope.join(','),
       adminPassword: password,
       superAdmin: form.superAdmin,
       createOnly: !editing.value

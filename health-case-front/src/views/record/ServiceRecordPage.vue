@@ -4,7 +4,7 @@
     <div v-if="loading" class="state-panel" aria-live="polite"><el-skeleton :rows="5" animated /></div>
     <div v-else-if="error" class="state-panel error-panel" role="alert"><el-icon><Warning /></el-icon><h2>暂时无法加载记录</h2><p>{{ error }}</p><el-button type="primary" @click="loadRecords">重新加载</el-button></div>
     <el-empty v-else-if="!filtered.length" :description="records.length ? '没有符合条件的服务记录' : '提交资料后，您可以在这里查看服务进度'"><el-button v-if="records.length" @click="resetFilters">清除筛选</el-button><el-button v-else type="primary" @click="router.push('/submit')">提交第一份资料</el-button></el-empty>
-    <template v-else><p class="result-count">共 {{ filtered.length }} 条记录</p><div class="records-grid"><RouterLink v-for="item in visibleRecords" :key="item.id" :to="`/service-detail/${item.id}`" class="record-item"><div class="record-top"><h2>{{ item.caseTitle || '未命名病例' }}</h2><el-tag :type="statusTypes[item.status] || 'info'" round effect="light">{{ statuses[item.status] || '未知状态' }}</el-tag></div><dl><div><dt>患者姓名</dt><dd>{{ item.name || '—' }}</dd></div><div><dt>提交时间</dt><dd>{{ formatTime(item.createTime) }}</dd></div></dl><footer><span>服务编号 {{ item.id }}</span><strong>查看详情 <el-icon><ArrowRight /></el-icon></strong></footer></RouterLink></div><el-pagination v-if="filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length" layout="prev, pager, next" class="records-pagination" /></template>
+    <template v-else><p class="result-count">共 {{ filtered.length }} 条记录</p><div class="records-grid"><RouterLink v-for="item in visibleRecords" :key="item.id" :to="`/service-detail/${item.id}`" class="record-item"><div class="record-top"><h2>{{ item.caseTitle || '未命名病例' }}</h2><el-tag :type="statusTypes[item.status] || 'info'" round effect="light">{{ statuses[item.status] || '未知状态' }}</el-tag></div><dl><div><dt>患者姓名</dt><dd>{{ item.name || '—' }}</dd></div><div><dt>提交时间</dt><dd>{{ formatTime(item.createTime) }}</dd></div></dl><footer><span>服务编号 {{ item.id }}</span><strong>{{ item.status === 'SUPPLEMENT' ? '补充材料' : '查看详情' }} <el-icon><ArrowRight /></el-icon></strong></footer></RouterLink></div><el-pagination v-if="filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length" layout="prev, pager, next" class="records-pagination" /></template>
   </main>
 </template>
 <script setup>
@@ -19,8 +19,8 @@ const keyword = ref('')
 const status = ref('')
 const page = ref(1)
 const pageSize = 8
-const statuses = { PENDING: '审核中', PROCESSING: '处理中', COMPLETED: '已完成', REJECTED: '已驳回', CANCELLED: '已取消' }
-const statusTypes = { PENDING: 'warning', PROCESSING: 'primary', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'info' }
+const statuses = { SUPPLEMENT: '待补充材料', PENDING: '审核中', PROCESSING: '处理中', COMPLETED: '已完成', REJECTED: '已驳回', CANCELLED: '已取消' }
+const statusTypes = { SUPPLEMENT: 'warning', PENDING: 'warning', PROCESSING: 'primary', COMPLETED: 'success', REJECTED: 'danger', CANCELLED: 'info' }
 const filtered = computed(() => records.value.filter(item => (!status.value || item.status === status.value) && (!keyword.value.trim() || `${item.caseTitle || ''} ${item.id}`.toLowerCase().includes(keyword.value.trim().toLowerCase()))))
 const visibleRecords = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 watch([keyword, status], () => { page.value = 1 })

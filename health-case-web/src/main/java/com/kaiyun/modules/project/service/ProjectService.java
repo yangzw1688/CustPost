@@ -1,5 +1,6 @@
 package com.kaiyun.modules.project.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.modules.project.dto.ManagementInputs.ProjectInput;
@@ -61,6 +62,7 @@ public class ProjectService {
             where += " AND j.status=?";
             args.add(query.getStatus());
         }
+        where += " AND " + DataScope.current().projects("j.id");
         long total = jdbc.queryForObject("SELECT COUNT(*)" + BASE + where, Long.class, args.toArray());
         int page = query.pageWithin(total);
         args.add(query.getSize());
@@ -72,7 +74,7 @@ public class ProjectService {
 
     /** 读取指定项目、所属保险公司及关联保单和案件数量。 */
     public Project detail(long id) {
-        List<Project> rows = jdbc.query(SELECT + BASE + " WHERE j.id=?", new BeanPropertyRowMapper<>(Project.class),
+        List<Project> rows = jdbc.query(SELECT + BASE + " WHERE j.id=? AND " + DataScope.current().projects("j.id"), new BeanPropertyRowMapper<>(Project.class),
                 id);
         if (rows.isEmpty()) {
             throw new BusinessException(404, "项目不存在");
@@ -107,6 +109,7 @@ public class ProjectService {
         String description = text(input.getDescription(), 2000),
                 requirements = text(input.getDocumentRequirements(), 2000);
         if (id == null) {
+            DataScope.current().requireCompany(input.getInsurerId());
             GeneratedKeyHolder key = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement statement = connection.prepareStatement(
@@ -122,12 +125,16 @@ public class ProjectService {
             }, key);
             id = Objects.requireNonNull(key.getKey()).longValue();
         } else {
-            List<Project> rows = jdbc.query("SELECT * FROM service_project WHERE id=? FOR UPDATE",
+            List<Project> rows = jdbc.query("SELECT * FROM service_project WHERE id=? AND " + DataScope.current().projects("id") + " FOR UPDATE",
                     new BeanPropertyRowMapper<>(Project.class), id);
             if (rows.isEmpty()) {
                 throw new BusinessException(404, "项目不存在");
             }
             Project current = rows.get(0);
+            if (!input.getInsurerId().equals(current.getInsurerId())) {
+                DataScope.current().requireCompany(current.getInsurerId());
+                DataScope.current().requireCompany(input.getInsurerId());
+            }
             version(input.getVersion(), current.getVersion());
             if (!code.equals(current.getCode())) {
                 throw bad("项目编码不可修改");
@@ -162,7 +169,7 @@ public class ProjectService {
     public List<Project> options() {
         return jdbc.query("SELECT j.id,j.code,j.name,j.insurer_id,i.name AS insurer_name,j.status" + BASE
                 + " WHERE j.status='ACTIVE' AND i.enabled=TRUE AND (j.start_date IS NULL OR j.start_date<=CURRENT_DATE)"
-                + " AND (j.end_date IS NULL OR j.end_date>=CURRENT_DATE) ORDER BY j.name,j.id LIMIT 500",
+                + " AND (j.end_date IS NULL OR j.end_date>=CURRENT_DATE) AND " + DataScope.current().projects("j.id") + " ORDER BY j.name,j.id LIMIT 500",
                 new BeanPropertyRowMapper<>(Project.class));
     }
 
@@ -202,6 +209,7 @@ public class ProjectService {
     public AdminListPage<LinkedPolicy> policies(long id, ManagementQuery query, boolean available) {
         detail(id);
         query.validate();
+        if (available) DataScope.current().requireAll();
         String where = available
                 ? " WHERE p.project_id IS NULL AND NOT EXISTS(SELECT 1 FROM service_record r WHERE r.policy_id=p.id)"
                 : " WHERE p.project_id=?";
@@ -246,6 +254,7 @@ public class ProjectService {
      */
     @Transactional
     public int assign(long projectId, List<Long> rawIds) {
+        DataScope.current().requireAll();
         lockActive(projectId);
         if (rawIds == null || rawIds.isEmpty() || rawIds.size() > 100
                 || rawIds.stream().anyMatch(id -> id == null || id <= 0)) {

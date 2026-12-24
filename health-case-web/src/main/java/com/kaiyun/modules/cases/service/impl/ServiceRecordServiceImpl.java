@@ -1,5 +1,6 @@
 package com.kaiyun.modules.cases.service.impl;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.kaiyun.common.exception.BusinessException;
@@ -15,6 +16,7 @@ import com.kaiyun.modules.cases.mapper.ServiceRecordMapper;
 import com.kaiyun.infrastructure.storage.ObsStorageService;
 import com.kaiyun.mq.CasePushQueue;
 import com.kaiyun.modules.cases.service.CaseSubmissionKeys;
+import com.kaiyun.modules.cases.service.CaseHistory;
 import com.kaiyun.modules.policy.service.ServicePolicyService;
 import com.kaiyun.modules.project.service.ProjectService;
 import com.kaiyun.modules.cases.service.ServiceRecordService;
@@ -57,10 +59,12 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     private final ProjectService projects;
     private final CasePushQueue pushQueue;
     private final JdbcTemplate jdbc;
+    private final CaseHistory history;
 
     public ServiceRecordServiceImpl(ServiceRecordMapper serviceRecordMapper,
             ServiceRecordImageMapper imageMapper, ObsStorageService storage, ServicePolicyService policies,
-            CaseSubmissionKeys submissionKeys, ProjectService projects, CasePushQueue pushQueue, JdbcTemplate jdbc) {
+            CaseSubmissionKeys submissionKeys, ProjectService projects, CasePushQueue pushQueue, JdbcTemplate jdbc,
+            CaseHistory history) {
         this.serviceRecordMapper = serviceRecordMapper;
         this.imageMapper = imageMapper;
         this.storage = storage;
@@ -69,6 +73,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         this.projects = projects;
         this.pushQueue = pushQueue;
         this.jdbc = jdbc;
+        this.history = history;
     }
 
     /** 在数据库事务中保存病例、附件和幂等结果。若数据库确认回滚，尝试清理本次已写入 OBS 的对象。 */
@@ -83,6 +88,49 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         List<String> extensions = ServiceRecordValidator.validateAttachments(files);
         Long existing = submissionKeys.reserve(dto.getRequestId(), dto, visitDate, files);
         if (existing != null) return existing;
+        ServiceRecord record = new ServiceRecord();
+        record.setName(dto.getName());
+        record.setPhone(dto.getPhone());
+        record.setReporterName(dto.getReporterName());
+        record.setReporterPhone(loginPhone);
+        record.setPolicyId(dto.getPolicyId());
+        record.setCaseTitle(dto.getCaseTitle());
+        record.setCaseDescription(dto.getCaseDescription());
+        record.setVisitDate(visitDate);
+        record.setStatus("PENDING");
+        LocalDateTime now = LocalDateTime.now();
+        record.setCreateTime(now);
+        record.setUpdateTime(now);
+        if (serviceRecordMapper.insert(record) != 1 || record.getId() == null) {
+            throw new IllegalStateException("病例记录未能保存");
+        }
+        Long recordId = record.getId();
+        appendAttachments(recordId, files, extensions, 0);
+        history.append(recordId, "SUBMIT", null, "PENDING", loginPhone, null);
+        submissionKeys.complete(dto.getRequestId(), loginPhone, recordId);
+        return recordId;
+    }
+
+    /** 只允许提交本人当前轮次的补件；行锁保证并发上传只生效一次。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void supplement(Long id, long supplementId, MultipartFile[] files, String phone) throws Exception {
+        ServiceRecord record = serviceRecordMapper.selectProgressForUpdate(id);
+        if (record == null || phone == null || !phone.equals(record.getPhone())) {
+            throw new BusinessException(404, "案件不存在");
+        }
+        if (!"SUPPLEMENT".equals(record.getStatus()) || !Objects.equals(history.latestRequest(id), supplementId)) {
+            throw new BusinessException(409, "补件要求已更新或材料已提交，请刷新详情");
+        }
+        List<String> extensions = ServiceRecordValidator.validateAttachments(files);
+        int offset = jdbc.queryForObject("SELECT COALESCE(MAX(sort), -1) + 1 FROM service_record_image "
+                + "WHERE service_record_id=?", Integer.class, id);
+        appendAttachments(id, files, extensions, offset);
+        persistProgress(record, "PENDING", "", phone, "RESUBMIT", "补充了 " + files.length + " 份资料");
+    }
+
+    /** 首次报案与补件共用同一上传、排序和事务回滚清理逻辑。 */
+    private void appendAttachments(Long recordId, MultipartFile[] files, List<String> extensions, int offset) throws Exception {
         storage.validateConfiguration();
 
         // OBS 不参与数据库事务：提前注册补偿，在数据库确认回滚后清理本次上传。
@@ -109,23 +157,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
             }
         });
 
-        ServiceRecord record = new ServiceRecord();
-        record.setName(dto.getName());
-        record.setPhone(dto.getPhone());
-        record.setReporterName(dto.getReporterName());
-        record.setReporterPhone(loginPhone);
-        record.setPolicyId(dto.getPolicyId());
-        record.setCaseTitle(dto.getCaseTitle());
-        record.setCaseDescription(dto.getCaseDescription());
-        record.setVisitDate(visitDate);
-        record.setStatus("PENDING");
         LocalDateTime now = LocalDateTime.now();
-        record.setCreateTime(now);
-        record.setUpdateTime(now);
-        if (serviceRecordMapper.insert(record) != 1 || record.getId() == null) {
-            throw new IllegalStateException("病例记录未能保存");
-        }
-        Long recordId = record.getId();
         for (int i = 0; i < files.length; i++) {
             MultipartFile file = files[i];
             String fileName = UUID.randomUUID().toString().replace("-", "") + extensions.get(i);
@@ -139,12 +171,10 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
             image.setFileName(fileName);
             image.setFilePath(key);
             image.setFileUrl("obs://" + key);
-            image.setSort(i);
+            image.setSort(offset + i);
             image.setCreateTime(now);
             if (imageMapper.insert(image) != 1) throw new IllegalStateException("附件记录未能保存");
         }
-        submissionKeys.complete(dto.getRequestId(), loginPhone, recordId);
-        return recordId;
     }
 
     @Override
@@ -202,7 +232,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     @Transactional(readOnly = true)
     public List<Long> existingCaseIds(List<Long> ids) {
         return serviceRecordMapper.selectList(new LambdaQueryWrapper<ServiceRecord>()
-                        .select(ServiceRecord::getId).in(ServiceRecord::getId, ids))
+                        .apply(DataScope.current().policies("policy_id")).select(ServiceRecord::getId).in(ServiceRecord::getId, ids))
                 .stream().map(ServiceRecord::getId).collect(Collectors.toList());
     }
 
@@ -213,6 +243,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         if (id == null || id <= 0) throw new BusinessException(400, "案件编号不正确");
         List<ServiceRecordImage> images = imageMapper.selectList(new LambdaQueryWrapper<ServiceRecordImage>()
                 .eq(ServiceRecordImage::getServiceRecordId, id)
+                .apply(DataScope.current().cases("service_record_id"))
                 .orderByAsc(ServiceRecordImage::getSort, ServiceRecordImage::getId));
         for (ServiceRecordImage image : images) {
             String url = image.getFileUrl();
@@ -263,7 +294,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
         if (Arrays.asList("REJECTED", "CANCELLED").contains(next) && remark.isEmpty()) {
             throw new BusinessException(400, "请填写驳回或取消的原因");
         }
-        ServiceRecord current = lockProgress(id, input.getExpectedStatus(), input.getExpectedRemark());
+        ServiceRecord current = lockProgress(id, input.getExpectedStatus(), input.getExpectedRemark(), input.getSupplementId());
         String status = current.getStatus();
         boolean finishing = "PROCESSING".equals(status) && "COMPLETED".equals(next);
         if (input.isPaymentConfirmed() && !finishing) throw new BusinessException(400, "当前案件无法确认线下赔付");
@@ -276,7 +307,7 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
             throw new BusinessException(400, "请在领款人审核页完成审核");
         }
         if (next.equals(status) && remark.equals(Objects.toString(current.getProcessRemark(), ""))) return;
-        persistProgress(current, next, remark);
+        persistProgress(current, next, remark, operator, finishing ? "PAYMENT" : "PROGRESS", remark);
     }
 
     /** 校验待审核状态及赔付金额，同一事务内保存审核决定、案件状态及状态变更任务。 */
@@ -284,18 +315,25 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     @Transactional
     public void review(Long id, CaseReviewInput input, String operator) {
         boolean approved = "APPROVED".equals(input.getDecision());
-        if (!approved && !"REJECTED".equals(input.getDecision())) throw new BusinessException(400, "请选择审核结果");
+        boolean requestFiles = "SUPPLEMENT".equals(input.getDecision());
+        if (!approved && !requestFiles && !"REJECTED".equals(input.getDecision())) throw new BusinessException(400, "请选择审核结果");
         String remark = normalizeRemark(input.getRemark());
-        if (!approved && remark.isEmpty()) throw new BusinessException(400, "请填写驳回原因");
+        if (!approved && remark.isEmpty()) {
+            throw new BusinessException(400, requestFiles ? "请说明需要补充的材料" : "请填写驳回原因");
+        }
         BigDecimal amount = approved ? approvedAmount(input.getPayoutAmount()) : null;
-        ServiceRecord current = lockProgress(id, input.getExpectedStatus(), input.getExpectedRemark());
+        ServiceRecord current = lockProgress(id, input.getExpectedStatus(), input.getExpectedRemark(), input.getSupplementId());
         if (!Arrays.asList("PENDING", "PROCESSING").contains(current.getStatus())
                 || jdbc.queryForObject("SELECT COUNT(*) FROM case_payment_review WHERE case_id=?", Integer.class, id) > 0) {
             throw new BusinessException(409, "当前案件已审核或无法审核，请刷新列表");
         }
+        if (requestFiles) {
+            persistProgress(current, "SUPPLEMENT", remark, operator, "REQUEST", remark);
+            return;
+        }
         jdbc.update("INSERT INTO case_payment_review (case_id, decision, payout_amount, review_remark, reviewer_phone, reviewed_at) "
                 + "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)", id, input.getDecision(), amount, remark, operator);
-        persistProgress(current, approved ? "PROCESSING" : "REJECTED", remark);
+        persistProgress(current, approved ? "PROCESSING" : "REJECTED", remark, operator, input.getDecision(), remark);
     }
 
     /** 解析最多两位小数的人民币赔付金额，只接受正数。 */
@@ -310,11 +348,12 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     }
 
     /** 锁定案件并核对预期状态和备注，避免并发提交覆盖已有更新。 */
-    private ServiceRecord lockProgress(Long id, String expectedStatus, String expectedRemark) {
+    private ServiceRecord lockProgress(Long id, String expectedStatus, String expectedRemark, Long supplementId) {
         if (id == null || id <= 0) throw new BusinessException(400, "案件编号不正确");
         ServiceRecord current = serviceRecordMapper.selectProgressForUpdate(id);
         if (current == null) throw new BusinessException(404, "案件不存在");
         if (!Objects.equals(current.getStatus(), expectedStatus)
+                || !Objects.equals(history.latestRequest(id), supplementId)
                 || !Objects.toString(current.getProcessRemark(), "").equals(Objects.toString(expectedRemark, ""))) {
             throw new BusinessException(409, "案件处理进度已变更，请重新打开后再编辑");
         }
@@ -329,11 +368,12 @@ public class ServiceRecordServiceImpl implements ServiceRecordService {
     }
 
     /** 持久化案件进度及备注，状态实际改变时在同一事务登记推送任务。 */
-    private void persistProgress(ServiceRecord current, String next, String remark) {
+    private void persistProgress(ServiceRecord current, String next, String remark, String actor, String type, String eventRemark) {
         Long id = current.getId();
         serviceRecordMapper.update(null, new LambdaUpdateWrapper<ServiceRecord>().eq(ServiceRecord::getId, id)
                 .set(ServiceRecord::getStatus, next).set(ServiceRecord::getProcessRemark, remark)
                 .set(ServiceRecord::getUpdateTime, LocalDateTime.now()));
+        history.append(id, type, current.getStatus(), next, actor, eventRemark);
         // 与案件状态一起提交，避免进度回滚后仍发送通知。
         if (!next.equals(current.getStatus())) pushQueue.enqueueStatusChange(id, next);
     }

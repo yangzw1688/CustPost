@@ -7,13 +7,14 @@ import static com.kaiyun.modules.auth.service.AdminModules.*;
 @Getter
 public enum AdminFeature {
     DASHBOARD_VIEW(DASHBOARD, "查看数据统计"),
-    CASE_VIEW(CASES, "案件列表与综合查询"),
+    CASE_VIEW(CASES, "查看案件列表"),
     CASE_MAINTAIN(CASES, "案件进度维护"),
     CASE_REVIEW(CASES, "领款人审核"),
     CASE_PAY(CASES, "确认线下赔付"),
     CASE_PAID(CASES, "查看已赔付台账"),
     CASE_SETTLEMENT_EXPORT(CASES, "导出赔付结算账单", CASE_PAID),
     CASE_SETTLEMENT_RECONCILE(CASES, "核对赔付结算账单", CASE_PAID),
+    CASE_SETTLEMENT_CONFIRM(CASES, "确认、归档及撤销结算批次", CASE_SETTLEMENT_RECONCILE),
     CASE_PUSH(CASES, "赔案推送与重试"),
     CASE_IMAGES(CASES, "查看理赔影像"),
     POLICY_VIEW(POLICY, "保单列表与查询"),

@@ -3,7 +3,7 @@
     <el-button v-if="reviewing && canAccess('CASE_REVIEW') && canReviewCase(record)" type="primary" link @click="$emit('edit', 'review', record)">审核</el-button>
     <template v-if="maintaining">
       <el-button v-if="canAccess('CASE_PAY') && canConfirmPayout(record)" type="primary" link @click="$emit('edit', 'payout', record)">确认已赔付</el-button>
-      <el-button v-if="canAccess('CASE_MAINTAIN')" type="primary" link @click="$emit('edit', 'progress', record)">{{ canConfirmPayout(record) ? '进度' : '维护进度' }}</el-button>
+      <el-button v-if="canAccess('CASE_MAINTAIN') && record.status !== 'SUPPLEMENT'" type="primary" link @click="$emit('edit', 'progress', record)">{{ canConfirmPayout(record) ? '进度' : '维护进度' }}</el-button>
     </template>
     <el-button v-if="showDetail" type="primary" link @click="$emit('open', record)">详情</el-button>
   </div>

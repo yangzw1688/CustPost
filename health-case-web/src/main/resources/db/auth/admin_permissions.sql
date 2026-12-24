@@ -10,5 +10,6 @@ CREATE TABLE IF NOT EXISTS admin_permission (
     platform_access BOOLEAN,
     user_access BOOLEAN,
     feature_permissions TEXT,
+    data_scope TEXT,
     password_hash VARCHAR(128) NOT NULL
 );

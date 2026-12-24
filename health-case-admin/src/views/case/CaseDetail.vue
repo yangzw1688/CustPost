@@ -31,7 +31,7 @@
           <div v-if="record.paymentConfirmedAt"><dt>赔付确认时间</dt><dd>{{ formatDateTime(record.paymentConfirmedAt) }}</dd></div>
           <div v-if="record.paymentConfirmedBy"><dt>赔付确认人</dt><dd>{{ maskPhone(record.paymentConfirmedBy) }}</dd></div>
           <div v-if="record.reviewRemark && record.reviewRemark !== record.processRemark" class="detail-wide"><dt>审核备注</dt><dd class="detail-note">{{ record.reviewRemark }}</dd></div>
-          <div class="detail-wide"><dt>处理结果</dt><dd class="detail-note">{{ record.processRemark || '暂无处理结果' }}</dd></div>
+          <div class="detail-wide"><dt>{{ record.status === 'SUPPLEMENT' ? '补件要求' : '处理结果' }}</dt><dd class="detail-note">{{ record.processRemark || '暂无处理结果' }}</dd></div>
         </dl>
       </el-card>
 
@@ -81,6 +81,7 @@
           <div><dt>保险期间</dt><dd>{{ formatDate(record.policyStartDate) }} 至 {{ formatDate(record.policyEndDate) }}</dd></div>
         </dl>
       </el-card>
+      <CaseTimeline :key="record.id" :record="record" @reload="load" />
     </template>
 
     <CaseReviewDialog v-if="editing?.kind === 'review'" :record="editing.record" @close="editing = null" @reload="reloadAfterEdit" />
@@ -98,6 +99,7 @@ import request from '@/utils/request'
 import { caseStatusInfo, formatDate, formatDateTime, formatPayout, maskPhone } from '@/utils/format'
 import { canAccess } from '@/utils/permissions'
 import { isPdfAttachment } from '@shared/files/case-files.mjs'
+import CaseTimeline from './components/CaseTimeline.vue'
 import CaseActions from './components/CaseActions.vue'
 import CaseReviewDialog from './components/CaseReviewDialog.vue'
 import CaseProgressDialog from './components/CaseProgressDialog.vue'
@@ -109,7 +111,7 @@ const { loading, error, run, cancel } = useLatestRequest()
 const editing = ref(null)
 const origins = {
   Dashboard: '数据统计',
-  CaseList: '案件列表', CaseQuery: '综合查询', CaseMaintain: '案件维护',
+  CaseList: '案件列表', CaseMaintain: '案件维护',
   PayeeReview: '领款人审核', CaringClaim: '已赔付报案', ClaimPush: '赔案推送', ClaimImage: '理赔影像'
 }
 const fromPage = computed(() => {
@@ -121,8 +123,9 @@ const attachments = computed(() => (record.value?.images || []).filter(file => f
 const imageUrls = computed(() => attachments.value.filter(file => !isPdfAttachment(file)).map(file => file.fileUrl))
 
 function goBack() {
-  const { fromPage: source, from: legacy, ...filters } = route.query
-  if (source && legacy && !filters.from) filters.from = legacy
+  const { fromPage: source, ...filters } = route.query
+  // 旧详情链接用 from 表示来源，新链接用它保存开始日期。保留原查询顺序以恢复列表位置。
+  if (!source && Object.hasOwn(origins, filters.from)) delete filters.from
   router.push({ name: fromPage.value, query: filters })
 }
 

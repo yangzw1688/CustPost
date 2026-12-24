@@ -1,5 +1,6 @@
 package com.kaiyun.modules.project.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.infrastructure.storage.ConfigurationSecretCodec;
@@ -36,10 +37,12 @@ import static com.kaiyun.modules.project.service.ManagementValidation.version;
 
 @Service
 public class InsuranceCompanyService {
-    private static final String SELECT = "SELECT c.*, COALESCE(n.status,'NOT_CONFIGURED') AS connection_status, "
-            + "(SELECT COUNT(*) FROM service_project p WHERE p.insurer_id=c.id) AS project_count FROM"
+    private static String select() {
+        return "SELECT c.*, COALESCE(n.status,'NOT_CONFIGURED') AS connection_status, "
+            + "(SELECT COUNT(*) FROM service_project p WHERE p.insurer_id=c.id AND " + DataScope.current().projects("p.id") + ") AS project_count FROM"
             + " insurance_company c "
             + "LEFT JOIN insurer_connection n ON n.company_id=c.id AND n.environment=c.active_environment";
+    }
     private static final String CONNECTION_SELECT = "SELECT environment,status,endpoint,auth_type,"
             + "(token_ciphertext<>'') AS token_configured,version,update_time FROM insurer_connection";
     private final JdbcTemplate jdbc;
@@ -60,18 +63,19 @@ public class InsuranceCompanyService {
             where += " AND c.enabled=?";
             args.add("ENABLED".equals(query.getStatus()));
         }
+        where += " AND " + DataScope.current().visibleCompanies("c.id");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM insurance_company c" + where, Long.class,
                 args.toArray());
         int page = query.pageWithin(total);
         args.add(query.getSize());
         args.add(query.offset(page));
-        return new AdminListPage<>(page, total, jdbc.query(SELECT + where + " ORDER BY c.id DESC LIMIT ? OFFSET ?",
+        return new AdminListPage<>(page, total, jdbc.query(select() + where + " ORDER BY c.id DESC LIMIT ? OFFSET ?",
                 new BeanPropertyRowMapper<>(Company.class), args.toArray()));
     }
 
     /** 读取指定保险公司及其当前环境状态。公司不存在时抛出业务异常。 */
     public Company detail(long id) {
-        List<Company> rows = jdbc.query(SELECT + " WHERE c.id=?", new BeanPropertyRowMapper<>(Company.class), id);
+        List<Company> rows = jdbc.query(select() + " WHERE c.id=? AND " + DataScope.current().visibleCompanies("c.id"), new BeanPropertyRowMapper<>(Company.class), id);
         if (rows.isEmpty()) {
             throw new BusinessException(404, "保险公司不存在");
         }
@@ -81,6 +85,7 @@ public class InsuranceCompanyService {
     /** 新增公司及测试、生产对接记录，或按版本更新现有资料。公司编码在创建后固定。 */
     @Transactional
     public Company save(Long id, CompanyInput input) {
+        DataScope.current().requireCompany(id);
         String code = code(input.getCode());
         String name = required(input.getName(), 120, "保险公司名称");
         String shortName = text(input.getShortName(), 80);
@@ -130,11 +135,12 @@ public class InsuranceCompanyService {
     /** 在同一次读取流程中返回公司资料及各环境的对接摘要。 */
     @Transactional(readOnly = true)
     public CompanyDetails details(long id) {
-        return new CompanyDetails(detail(id), readConnections(id));
+        return new CompanyDetails(detail(id), DataScope.current().coversCompany(id) ? readConnections(id) : java.util.Collections.emptyList());
     }
 
     /** 校验公司存在后读取两种环境的对接配置摘要。 */
     public List<Connection> connections(long id) {
+        DataScope.current().requireCompany(id);
         requireCompany(id);
         return readConnections(id);
     }
@@ -147,7 +153,7 @@ public class InsuranceCompanyService {
 
     /** 校验配置、推送记录等操作引用的保险公司存在。 */
     private void requireCompany(long id) {
-        if (jdbc.queryForList("SELECT id FROM insurance_company WHERE id=?", Long.class, id).isEmpty()) {
+        if (jdbc.queryForList("SELECT id FROM insurance_company WHERE id=? AND " + DataScope.current().visibleCompanies("id"), Long.class, id).isEmpty()) {
             throw new BusinessException(404, "保险公司不存在");
         }
     }
@@ -162,6 +168,7 @@ public class InsuranceCompanyService {
      */
     @Transactional
     public Connection saveConnection(long id, String env, ConnectionInput input) {
+        DataScope.current().requireCompany(id);
         environment(env);
         requireCompany(id);
         String status = option(input.getStatus(), "NOT_CONFIGURED", "TESTING", "CONNECTED", "SUSPENDED");
@@ -200,7 +207,7 @@ public class InsuranceCompanyService {
         query.validate();
         String from = " FROM case_push_task t JOIN service_record r ON r.id=t.case_id JOIN service_policy p ON"
                 + " p.id=r.policy_id "
-                + "JOIN service_project j ON j.id=p.project_id WHERE j.insurer_id=?";
+                + "JOIN service_project j ON j.id=p.project_id WHERE j.insurer_id=? AND " + DataScope.current().projects("j.id");
         long total = jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, id);
         int page = query.pageWithin(total);
         List<PushRecord> rows = jdbc.query(

@@ -264,10 +264,10 @@ export default {
      * 返回保单列表
      */
     goBack () {
-      const source = this.$route.query.source
-      const sources = { query: 'PolicyQuery', maintain: 'PolicyMaintain', audit: 'PolicyAudit', history: 'MyPolicyChanges' }
+      const { source, ...query } = this.$route.query
+      const sources = { maintain: 'PolicyMaintain', audit: 'PolicyAudit', history: 'MyPolicyChanges' }
       const name = Object.prototype.hasOwnProperty.call(sources, source) ? sources[source] : 'PolicyList'
-      this.$router.push({ name })
+      this.$router.push({ name, query })
     },
 
     /**

@@ -58,7 +58,7 @@
           </tr>
         </tbody>
       </table>
-      <p class="role-note">主超级管理员账号由系统配置指定。</p>
+      <p class="role-note">主超级管理员由系统配置指定。其他账号的业务数据由保险公司和项目授权共同决定。</p>
     </section>
   </section>
 </template>
@@ -72,14 +72,18 @@ import { adminRoleKey, adminRoleLabels, canAccess, moduleOptions } from '@/utils
 const roleIcons = { primary: Key, super: Lock, admin: UserFilled }
 
 const permissionRows = [
+  { label: '业务数据', primary: '全部数据', super: '按账号授权', admin: '按账号授权' },
   { label: '业务模块', primary: '全部模块', super: '全部模块', admin: '按账号授权' },
   { label: '专项权限', primary: '全部专项权限', super: '全部专项权限', admin: '开通对应模块后另行授权' },
-  { label: '新增管理员或超级管理员', primary: '可新增', super: '可新增', admin: '无权限' },
-  { label: '编辑或撤销普通管理员', primary: '可操作', super: '可操作', admin: '无权限' },
+  { label: '新增管理员或超级管理员', primary: '可新增', super: '需全部数据范围', admin: '无权限' },
+  { label: '编辑或撤销普通管理员', primary: '可操作', super: '需全部数据范围', admin: '无权限' },
   { label: '调整或撤销现有超级管理员', primary: '可操作', super: '无权限', admin: '无权限' }
 ]
 
 const extraPermissions = [
+  { key: 'CASE_SETTLEMENT_EXPORT', label: '导出结算账单' },
+  { key: 'CASE_SETTLEMENT_RECONCILE', label: '核对结算账单' },
+  { key: 'CASE_SETTLEMENT_CONFIRM', label: '确认、归档及撤销结算' },
   { key: 'POLICY_MAINTAIN', label: '提交保单变更' },
   { key: 'POLICY_REVIEW', label: '审核保单变更' },
   { key: 'POLICY_IMPORT', label: '导入保单' },

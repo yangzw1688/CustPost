@@ -21,7 +21,7 @@ public interface ServiceRecordMapper extends BaseMapper<ServiceRecord> {
     ServiceRecordDetailVO selectDetailById(@Param("id") Long id);
 
     /** 按案件编号读取并锁定当前状态和处理备注。 */
-    @Select("SELECT id, status, process_remark FROM service_record WHERE id = #{id} FOR UPDATE")
+    @Select("SELECT id, phone, status, process_remark FROM service_record r WHERE r.id = #{id} AND ${@com.kaiyun.modules.auth.service.DataScope@recordFilter()} FOR UPDATE")
     ServiceRecord selectProgressForUpdate(@Param("id") Long id);
 
     /** 读取管理端兼容列表所需的案件及关联业务字段。 */
@@ -44,7 +44,7 @@ public interface ServiceRecordMapper extends BaseMapper<ServiceRecord> {
     /** 按案件汇总已保存的附件数量，仅返回有附件的案件。 */
     @Select("SELECT r.id, r.name, r.case_title, r.create_time, COUNT(f.id) AS attachment_count "
             + "FROM service_record r JOIN service_record_image f ON f.service_record_id = r.id "
-            + "GROUP BY r.id, r.name, r.case_title, r.create_time ORDER BY r.create_time DESC, r.id DESC")
+            + "WHERE ${@com.kaiyun.modules.auth.service.DataScope@recordFilter()} GROUP BY r.id, r.name, r.case_title, r.create_time ORDER BY r.create_time DESC, r.id DESC")
     List<CaseAttachmentSummaryVO> selectCasesWithAttachments();
 
     /** 读取案件及最新推送任务，标记是否已有活动任务。 */
@@ -56,6 +56,6 @@ public interface ServiceRecordMapper extends BaseMapper<ServiceRecord> {
             + "FROM service_record r LEFT JOIN service_insured i ON i.id = r.insured_id "
             + "LEFT JOIN service_policy p ON p.id = r.policy_id "
             + "LEFT JOIN case_push_task t ON t.task_order = (SELECT MAX(h.task_order) FROM case_push_task h WHERE h.case_id=r.id) "
-            + "ORDER BY r.create_time DESC, r.id DESC")
+            + "WHERE ${@com.kaiyun.modules.auth.service.DataScope@recordFilter()} ORDER BY r.create_time DESC, r.id DESC")
     List<ClaimPushCaseVO> selectClaimPushCases();
 }

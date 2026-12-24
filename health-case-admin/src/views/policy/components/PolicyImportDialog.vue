@@ -8,8 +8,8 @@
     :show-close="!saving"
   >
     <el-form label-position="top" :disabled="saving">
-      <el-form-item label="所属项目">
-        <el-select v-model="projectId" placeholder="可选，选择运行中的项目" filterable clearable :loading="projectsLoading">
+      <el-form-item label="所属项目" :required="!allData()">
+        <el-select v-model="projectId" :placeholder="allData() ? '可选，选择运行中的项目' : '请选择授权范围内的项目'" filterable clearable :loading="projectsLoading">
           <el-option v-for="item in projectOptions" :key="item.id" :value="item.id" :label="item.name + ' · ' + item.insurerName" />
         </el-select>
         <div class="field-note">选择后，本批保单及后续案件归属于该项目的保险公司。</div>
@@ -90,7 +90,7 @@
       <el-button :disabled="!canPreview || busy" :loading="action === 'preview'" @click="loadPreview">校验并预览</el-button>
       <el-button
         type="primary"
-        :disabled="!preview || preview.errorCount > 0 || busy"
+        :disabled="!preview || preview.errorCount > 0 || busy || (!allData() && !projectId)"
         :loading="saving"
         @click="save"
       >确认导入</el-button>
@@ -99,6 +99,7 @@
 </template>
 
 <script setup>
+import { allData } from '@/utils/permissions'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useLatestRequest } from '@/composables/useLatestRequest'

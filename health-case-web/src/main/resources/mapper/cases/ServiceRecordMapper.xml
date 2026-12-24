@@ -11,8 +11,13 @@
         CASE WHEN sp.id IS NOT NULL THEN sp.insured_phone ELSE si.phone END AS insuredPhone
     </sql>
 
+    <sql id="latestSupplement">
+        (SELECT MAX(e.id) FROM case_event e WHERE e.case_id = sr.id AND e.event_type = 'REQUEST') AS supplementId
+    </sql>
+
     <sql id="adminListRows">
         SELECT sr.id, sr.name, sr.phone, sr.case_title, sr.case_description,
+               <include refid="latestSupplement"/>,
                sr.visit_date, sr.status, sr.process_remark, sr.create_time, sr.update_time,
                NULLIF(TRIM(sr.reporter_name), '') AS reporter_name, NULLIF(TRIM(sr.reporter_phone), '') AS reporter_phone,
                pr.decision AS review_decision, pr.payout_amount, pr.payment_confirmed_at,
@@ -25,6 +30,7 @@
 
     <sql id="adminListFilters">
         <where>
+            ${@com.kaiyun.modules.auth.service.DataScope@caseFilter()}
             <if test="query.name != ''">AND LOCATE(LOWER(#{query.name}), LOWER(sr.name)) &gt; 0</if>
             <if test="query.phone != ''">AND LOCATE(#{query.phone}, sr.phone) &gt; 0</if>
             <if test="query.caseTitle != ''">AND LOCATE(LOWER(#{query.caseTitle}), LOWER(sr.case_title)) &gt; 0</if>
@@ -50,6 +56,7 @@
 
     <select id="selectAdminList" resultType="com.kaiyun.modules.cases.vo.AdminServiceRecordListVO">
         <include refid="adminListRows"/>
+        WHERE ${@com.kaiyun.modules.auth.service.DataScope@caseFilter()}
         ORDER BY sr.create_time DESC, sr.id DESC
     </select>
 
@@ -60,7 +67,7 @@
     </sql>
 
     <sql id="paidCaseFilters">
-        WHERE sr.status = 'COMPLETED' AND pr.decision = 'APPROVED'
+        WHERE ${@com.kaiyun.modules.auth.service.DataScope@caseFilter()} AND sr.status = 'COMPLETED' AND pr.decision = 'APPROVED'
           AND pr.payout_amount &gt; 0 AND pr.payment_confirmed_at IS NOT NULL
         <if test="query.name != ''">
             AND LOCATE(LOWER(#{query.name}), LOWER(COALESCE(NULLIF(TRIM(sr.reporter_name), ''), sr.name))) &gt; 0
@@ -84,7 +91,7 @@
     </select>
 
     <sql id="settlementColumns">
-        sr.id AS case_id, sp.policy_no, c.code AS insurer_code, c.name AS insurer_name,
+        sr.id AS case_id, p.id AS project_id, c.id AS insurer_id, sp.policy_no, c.code AS insurer_code, c.name AS insurer_name,
         p.code AS project_code, p.name AS project_name, pr.payout_amount, pr.payment_confirmed_at
     </sql>
 
@@ -157,6 +164,7 @@
         sr.case_description AS caseDescription,
 
         sr.status AS status,
+        <include refid="latestSupplement"/>,
 
         sr.create_time AS createTime,
 
@@ -243,7 +251,7 @@
         ON sr.policy_id = sp.id
         LEFT JOIN case_payment_review pr ON pr.case_id = sr.id
 
-        WHERE sr.id = #{id}
+        WHERE sr.id = #{id} AND ${@com.kaiyun.modules.auth.service.DataScope@caseFilter()}
 
         LIMIT 1
 

@@ -25,10 +25,19 @@ export const moduleOptions = [
   { key: 'users', label: '用户中心' }
 ]
 
+export function allData() { return auth.user?.dataScope === 'ALL' }
+
+export function coversCompany(id) {
+  if (allData()) return true
+  return (auth.user?.dataScope || '').split(',').some(key => id ? key === 'C:' + id : key.startsWith('C:'))
+}
+
 export function canAccess(permission) {
   if (Array.isArray(permission)) return permission.some(canAccess)
   if (!permission) return true
   const user = auth.user
+  if (['PROJECT_ASSIGN', 'PLATFORM_LOG'].includes(permission) && !allData()) return false
+  if (['INSURER_CONNECTION', 'INSURER_EDIT', 'POLICY_PARTNER_BIND'].includes(permission) && !coversCompany()) return false
   if (user?.superAdmin) return true
   if (permission === 'superAdmin') return false
   if (/^[A-Z_]+$/.test(permission)) return user?.features?.includes(permission) === true

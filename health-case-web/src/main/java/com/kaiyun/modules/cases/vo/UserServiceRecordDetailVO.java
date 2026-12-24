@@ -10,6 +10,7 @@ import java.util.List;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class UserServiceRecordDetailVO extends ServiceRecordListVO {
+    private Long supplementId;
     private String processRemark;
     private String reviewDecision;
     private String reporterName;

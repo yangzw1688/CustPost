@@ -45,6 +45,7 @@ async function save() {
     } catch {
       return
     }
+    payload.supplementId = props.record.supplementId
     await request.put(`/api/service-record/manage/${props.record.id}/${props.action}`, payload)
     if (props.action === 'review' || payload.status === 'CANCELLED') refreshAdminTasks()
     ElMessage.success(successMessage)

@@ -101,7 +101,8 @@ public class PlatformOperationLog implements HandlerInterceptor {
             service.append(entry);
         } catch (RuntimeException error) {
             // 此时业务结果已经确定，日志写入异常不能改变已提交的业务响应。
-            log.error("平台操作日志落库失败 action={} status={}，请检查日志表和数据库连接", action, response.getStatus(), error);
+            log.error("平台操作日志落库失败 action={} status={} error={}，请检查日志表和数据库连接",
+                    action, response.getStatus(), error.getClass().getSimpleName());
         }
     }
 

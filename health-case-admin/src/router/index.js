@@ -115,12 +115,7 @@ const routes = [
 
           {
             path: 'query',
-            name: 'CaseQuery',
-            component: CaseList,
-            meta: {
-              permission: 'CASE_VIEW',
-              title: '综合查询'
-            }
+            redirect: { name: 'CaseList' }
           },
 
           {
@@ -211,20 +206,14 @@ const routes = [
             name: 'PolicyList',
             component: PolicyList,
             meta: {
-              permission: 'POLICY_VIEW',
-              title: '保单管理'
+              permission: ['POLICY_VIEW', 'POLICY_IMPORT', 'POLICY_EXPORT'],
+              title: '保单列表'
             }
           },
 
           {
             path: 'query',
-            name: 'PolicyQuery',
-            component: PolicyList,
-            meta: {
-              permission: 'POLICY_VIEW',
-              title: '保单查询',
-              policyMode: 'query'
-            }
+            redirect: { name: 'PolicyList' }
           },
 
           {
@@ -250,9 +239,7 @@ const routes = [
 
           {
             path: 'transfer',
-            name: 'PolicyTransfer',
-            component: () => import('@/views/policy/PolicyTransfer.vue'),
-            meta: { title: '保单导入与导出', permission: ['POLICY_IMPORT','POLICY_EXPORT'] }
+            redirect: { name: 'PolicyList' }
           },
           {
             path: 'partner-transfer',
@@ -477,7 +464,6 @@ const menuRoutes = {
     'PolicyList',
     'PolicyMaintain',
     'PolicyAudit',
-    'PolicyTransfer',
     'PartnerPolicyBindings',
     'PolicyOperationLog'
   ],

@@ -1,5 +1,6 @@
 package com.kaiyun.modules.user.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.common.validation.MobilePhone;
 import com.kaiyun.common.pagination.AdminListPage;
@@ -20,16 +21,25 @@ import java.util.List;
 @Service
 public class CustomerUserService {
     // UNION 按手机号去重，历史联系人无需制造登录记录，也能在管理端查询。
-    private static final String PHONES = "SELECT phone FROM customer_user UNION SELECT phone FROM service_record "
-            + "UNION SELECT applicant_phone AS phone FROM service_policy UNION SELECT insured_phone AS phone FROM service_policy";
-    private static final String BASE = " FROM (" + PHONES + ") u LEFT JOIN customer_user a ON a.phone = u.phone";
+    private static String base() {
+        DataScope scope = DataScope.current();
+        String policies = " FROM service_policy WHERE " + scope.projects("project_id");
+        String phones = (scope.unrestricted() ? "SELECT phone FROM customer_user UNION " : "")
+                + "SELECT phone FROM service_record WHERE " + scope.policies("policy_id")
+                + " UNION SELECT applicant_phone AS phone" + policies + " UNION SELECT insured_phone AS phone" + policies;
+        return " FROM (" + phones + ") u LEFT JOIN customer_user a ON a.phone = u.phone";
+    }
+
     private static final String VALID_PHONE = " u.phone REGEXP '" + MobilePhone.REGEX + "'";
-    private static final String COUNTS = " LEFT JOIN (SELECT phone, COUNT(*) AS case_count, "
+    private static String counts() {
+        String policies = " FROM service_policy WHERE " + DataScope.current().projects("project_id");
+        return " LEFT JOIN (SELECT phone, COUNT(*) AS case_count, "
             + "SUM(CASE WHEN status IN ('PENDING','PROCESSING') THEN 1 ELSE 0 END) AS pending_count, "
             + "SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_count, MAX(create_time) AS latest_case "
-            + "FROM service_record GROUP BY phone) c ON c.phone = u.phone "
-            + "LEFT JOIN (SELECT phone, COUNT(*) AS policy_count FROM (SELECT id, applicant_phone AS phone FROM service_policy "
-            + "UNION SELECT id, insured_phone AS phone FROM service_policy) contacts GROUP BY phone) p ON p.phone = u.phone";
+            + "FROM service_record WHERE " + DataScope.current().policies("policy_id") + " GROUP BY phone) c ON c.phone = u.phone "
+            + "LEFT JOIN (SELECT phone, COUNT(*) AS policy_count FROM (SELECT id, applicant_phone AS phone" + policies
+            + " UNION SELECT id, insured_phone AS phone" + policies + ") contacts GROUP BY phone) p ON p.phone = u.phone";
+    }
     private static final String COLUMNS = "SELECT u.phone, a.first_login_at, a.last_login_at, COALESCE(a.login_count,0) AS login_count, "
             + "COALESCE(c.case_count,0) AS case_count, COALESCE(c.pending_count,0) AS pending_count, "
             + "COALESCE(c.completed_count,0) AS completed_count, c.latest_case, COALESCE(p.policy_count,0) AS policy_count";
@@ -88,11 +98,11 @@ public class CustomerUserService {
             where.append(" AND a.last_login_at < ?");
             args.add(Timestamp.valueOf(query.getUntilTime()));
         }
-        long total = jdbc.queryForObject("SELECT COUNT(*)" + BASE + where, Long.class, args.toArray());
+        long total = jdbc.queryForObject("SELECT COUNT(*)" + base() + where, Long.class, args.toArray());
         int page = query.pageWithin(total);
         args.add(query.getSize());
         args.add(query.offset(page));
-        List<CustomerUserVO> rows = jdbc.query(COLUMNS + BASE + COUNTS + where
+        List<CustomerUserVO> rows = jdbc.query(COLUMNS + base() + counts() + where
                 + " ORDER BY CASE WHEN a.last_login_at IS NULL THEN 1 ELSE 0 END, a.last_login_at DESC, u.phone ASC LIMIT ? OFFSET ?",
                 userMapper, args.toArray());
         return new AdminListPage<>(page, total, rows);
@@ -102,7 +112,7 @@ public class CustomerUserService {
     @Transactional(readOnly = true)
     public CustomerUserVO detail(String phone) {
         validatePhone(phone);
-        List<CustomerUserVO> rows = jdbc.query(COLUMNS + BASE + COUNTS + " WHERE u.phone = ?", userMapper, phone);
+        List<CustomerUserVO> rows = jdbc.query(COLUMNS + base() + counts() + " WHERE u.phone = ?", userMapper, phone);
         if (rows.isEmpty()) {
             throw new BusinessException(404, "用户不存在");
         }
@@ -114,12 +124,12 @@ public class CustomerUserService {
     public AdminListPage<UserPolicyVO> policies(String phone, UserQuery query) {
         requireExists(phone);
         long total = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM service_policy WHERE applicant_phone = ? OR insured_phone = ?", Long.class, phone,
+                "SELECT COUNT(*) FROM service_policy WHERE " + DataScope.current().projects("project_id") + " AND (applicant_phone = ? OR insured_phone = ?)", Long.class, phone,
                 phone);
         int page = query.pageWithin(total);
         List<UserPolicyVO> rows = jdbc
                 .query("SELECT id, policy_no, product_name, applicant_name, insured_name, applicant_phone, "
-                        + "insured_phone, status, start_date, end_date FROM service_policy WHERE applicant_phone = ? OR insured_phone = ? "
+                        + "insured_phone, status, start_date, end_date FROM service_policy WHERE " + DataScope.current().projects("project_id") + " AND (applicant_phone = ? OR insured_phone = ?) "
                         + "ORDER BY create_time DESC, id DESC LIMIT ? OFFSET ?", (row, index) -> {
                             UserPolicyVO value = new UserPolicyVO();
                             value.setId(row.getLong("id"));
@@ -143,11 +153,11 @@ public class CustomerUserService {
     @Transactional(readOnly = true)
     public AdminListPage<UserCaseVO> cases(String phone, UserQuery query) {
         requireExists(phone);
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM service_record WHERE phone = ?", Long.class, phone);
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM service_record WHERE phone = ? AND " + DataScope.current().policies("policy_id"), Long.class, phone);
         int page = query.pageWithin(total);
         List<UserCaseVO> rows = jdbc
                 .query("SELECT r.id, r.name, r.case_title, r.status, r.visit_date, r.create_time, p.policy_no "
-                        + "FROM service_record r LEFT JOIN service_policy p ON p.id = r.policy_id WHERE r.phone = ? "
+                        + "FROM service_record r LEFT JOIN service_policy p ON p.id = r.policy_id WHERE r.phone = ? AND " + DataScope.recordFilter() + " "
                         + "ORDER BY r.create_time DESC, r.id DESC LIMIT ? OFFSET ?", (row, index) -> {
                             UserCaseVO value = new UserCaseVO();
                             value.setId(row.getLong("id"));
@@ -167,7 +177,7 @@ public class CustomerUserService {
     /** 检查手机号是否出现在已登录或已有业务关联的用户集合。 */
     private void requireExists(String phone) {
         validatePhone(phone);
-        if (jdbc.queryForObject("SELECT COUNT(*)" + BASE + " WHERE u.phone = ?", Long.class, phone) == 0) {
+        if (jdbc.queryForObject("SELECT COUNT(*)" + base() + " WHERE u.phone = ?", Long.class, phone) == 0) {
             throw new BusinessException(404, "用户不存在");
         }
     }

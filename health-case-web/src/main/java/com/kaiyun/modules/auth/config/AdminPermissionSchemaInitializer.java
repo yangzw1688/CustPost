@@ -59,7 +59,7 @@ public class AdminPermissionSchemaInitializer implements ApplicationRunner {
             }
             List<String> additions = new ArrayList<>();
             for (String column : new String[] { "dashboard_access", "case_access", "policy_access",
-                    "project_access", "platform_access", "user_access", "super_admin", "feature_permissions" }) {
+                    "project_access", "platform_access", "user_access", "super_admin", "feature_permissions", "data_scope" }) {
                 if (!columns.contains(column)) {
                     additions.add(column);
                 }
@@ -68,7 +68,7 @@ public class AdminPermissionSchemaInitializer implements ApplicationRunner {
             try (Statement statement = connection.createStatement()) {
                 for (String column : additions) {
                     try {
-                        String definition = "feature_permissions".equals(column) ? " TEXT"
+                        String definition = ("feature_permissions".equals(column) || "data_scope".equals(column)) ? " TEXT"
                                 : "super_admin".equals(column) ? " BOOLEAN NOT NULL DEFAULT FALSE" : " BOOLEAN";
                         statement.executeUpdate("ALTER TABLE admin_permission ADD COLUMN " + column + definition);
                     } catch (SQLException error) {

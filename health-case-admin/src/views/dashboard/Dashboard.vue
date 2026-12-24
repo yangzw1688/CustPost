@@ -24,7 +24,6 @@
           <el-radio-group v-model="chartType" aria-label="图表类型" size="small">
             <el-radio-button value="bar">条形图</el-radio-button>
             <el-radio-button value="line">折线图</el-radio-button>
-            <el-radio-button value="pie">扇形图</el-radio-button>
           </el-radio-group>
         </div>
       </div>

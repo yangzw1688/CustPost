@@ -1,15 +1,23 @@
 <template>
   <section class="management-page">
     <header class="management-heading">
-      <div><h1>{{ route.meta.title }}</h1><p>{{ maintaining ? '修改产品、保费、状态或有效期，审核通过后生效。' : '查询保单、被保险人和保单有效期。' }}</p></div>
-      <el-button v-if="maintaining" @click="router.push({ name: 'MyPolicyChanges' })">查看变更记录</el-button>
-      <el-button v-else-if="canAccess(['POLICY_IMPORT', 'POLICY_EXPORT'])" @click="router.push({ name: 'PolicyTransfer' })">保单导入与导出</el-button>
+      <div>
+        <h1>{{ route.meta.title }}</h1>
+        <p v-if="maintaining">修改产品、保费、状态或有效期，审核通过后生效。</p>
+        <p v-else-if="canExport">按下方条件导出，留空导出全部保单。单次最多 10,000 条，手机号和证件号自动脱敏。</p>
+        <p v-else-if="canList">查询保单、被保险人和保单有效期。</p>
+      </div>
+      <ListActions :available="canList" v-model:collapsed="collapsed" :loading="loading" @refresh="load">
+        <el-button v-if="maintaining" @click="router.push({ name: 'MyPolicyChanges' })">查看变更记录</el-button>
+        <el-button v-if="canImport" type="primary" :icon="Upload" @click="importVisible = true">导入 Excel</el-button>
+        <el-button v-if="canExport" :icon="Download" :loading="exporting" @click="download">导出 Excel</el-button>
+      </ListActions>
     </header>
 
-    <el-card class="management-surface" shadow="never">
+    <el-card v-if="canList || canExport" v-show="!canList || !collapsed" class="management-surface" shadow="never">
       <el-form class="management-filters" label-position="top" @submit.prevent="search">
-        <el-form-item label="保单号"><el-input v-model.trim="filters.policyNo" clearable placeholder="输入保单号" /></el-form-item>
-        <el-form-item label="被保险人"><el-input v-model.trim="filters.insuredName" clearable placeholder="输入姓名" /></el-form-item>
+        <el-form-item label="保单号"><el-input v-model.trim="filters.policyNo" maxlength="80" clearable placeholder="输入保单号" /></el-form-item>
+        <el-form-item label="被保险人"><el-input v-model.trim="filters.insuredName" maxlength="100" clearable placeholder="输入姓名" /></el-form-item>
         <el-form-item label="保单状态">
           <el-select v-model="filters.status" clearable placeholder="全部状态">
             <el-option v-for="item in policyStatuses" :key="item.value" :label="item.label" :value="item.value" />
@@ -20,13 +28,14 @@
                           range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" />
         </el-form-item>
         <div class="management-filter-actions">
-          <el-button type="primary" native-type="submit" :loading="loading">查询</el-button>
+          <el-button v-if="canList" type="primary" :icon="Search" native-type="submit" :loading="loading">查询</el-button>
           <el-button @click="reset">重置</el-button>
         </div>
       </el-form>
+      <el-alert v-if="canExport && exportError" class="export-error" :title="exportError" type="error" :closable="false" show-icon />
     </el-card>
 
-    <el-card class="management-surface" shadow="never">
+    <el-card v-if="canList" class="management-surface" shadow="never">
       <div class="management-table-heading"><h2>保单列表</h2><span v-if="!error">共 {{ total }} 份</span></div>
       <el-alert v-if="error" class="management-alert" :title="error" type="error" :closable="false" show-icon />
       <el-table v-loading="loading" class="management-table desktop-records" :data="rows" stripe row-key="id"
@@ -66,59 +75,71 @@
         </ul>
       </div>
 
-      <el-pagination v-if="total" v-model:current-page="page" class="management-pagination"
-                     :total="total" :page-size="size" layout="total, prev, pager, next"
-                     :pager-count="5" @current-change="load" />
+      <div v-if="total > 0" class="management-pagination">
+        <el-pagination :current-page="page" :page-size="size" :total="total" :page-sizes="pageSizes"
+          layout="sizes, prev, pager, next" @current-change="changePage" @size-change="changeSize" />
+      </div>
     </el-card>
     <PolicyChangeForm v-if="editing" :policy-id="editing.id" @close="editing = null" />
+    <PolicyImportDialog v-if="canImport && importVisible" v-model="importVisible" @imported="search" />
   </section>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import request from '@/utils/request'
-import { usePagedList } from '@/composables/usePagedList'
+import { Download, Search, Upload } from '@element-plus/icons-vue'
+import request, { downloadSpreadsheet } from '@/utils/request'
+import { useLatestRequest } from '@/composables/useLatestRequest'
+import { useRecordList } from '@/composables/useRecordList'
+import ListActions from '@/components/ListActions.vue'
 import { formatDate, policyStatuses, policyStatusInfo } from '@/utils/format'
 import { canAccess } from '@/utils/permissions'
 import PolicyChangeForm from './components/PolicyChangeForm.vue'
+import PolicyImportDialog from './components/PolicyImportDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
 const maintaining = computed(() => route.meta.policyMode === 'maintain')
-const editing = ref(null)
-const defaults = () => ({ policyNo: '', insuredName: '', status: '', dates: null })
-const filters = reactive(defaults())
-const size = 15
-let applied = {}
-const { rows, page, total, loading, error, load } = usePagedList((page, signal) =>
-  request.get('/api/policy/page', { params: { ...applied, page, size, workbench: maintaining.value ? 'maintain' : undefined }, signal }))
+const canList = computed(() => canAccess(maintaining.value ? 'POLICY_MAINTAIN' : 'POLICY_VIEW'))
+const canImport = computed(() => route.name === 'PolicyList' && canAccess('POLICY_IMPORT'))
+const canExport = computed(() => route.name === 'PolicyList' && canAccess('POLICY_EXPORT'))
+const importVisible = ref(false)
+const { loading: exporting, error: exportError, run: runExport, cancel: cancelExport } = useLatestRequest()
+const { rows, page, total, loading, error, load, form: filters, editing, collapsed, size, pageSizes,
+  filterParams, search, reset, changePage, changeSize } = useRecordList({
+  routes: ['PolicyList', 'PolicyMaintain'],
+  fields: { policyNo: 80, insuredName: 100 },
+  statuses: policyStatuses,
+  defaultSize: 15,
+  enabled: () => canList.value,
+  fetchPage: (params, signal) => request.get('/api/policy/page', {
+    params: { ...params, workbench: maintaining.value ? 'maintain' : undefined }, signal
+  })
+})
 
 function openPolicy(row) {
-  router.push({ name: 'PolicyDetail', params: { id: row.id }, query: { source: route.meta.policyMode } })
+  router.push({ name: 'PolicyDetail', params: { id: row.id }, query: { ...route.query, source: route.meta.policyMode } })
 }
 
-function search() {
-  const { policyNo, insuredName, status, dates } = filters
-  applied = { policyNo, insuredName, status, from: dates?.[0], to: dates?.[1] }
-  page.value = 1
-  load()
+function download() {
+  if (!canExport.value || exporting.value) return
+  collapsed.value = false
+  return runExport(signal => downloadSpreadsheet('/api/policy/export', filterParams(), 'policies.xlsx', signal))
 }
 
-function reset() {
-  Object.assign(filters, defaults())
-  search()
-}
-
-watch(() => [route.name, route.query.policyNo], ([name, policyNo]) => {
-  if (name !== 'PolicyList' && name !== 'PolicyQuery' && name !== 'PolicyMaintain') return
-  editing.value = null
-  Object.assign(filters, defaults(), { policyNo: typeof policyNo === 'string' ? policyNo : '' })
-  search()
-}, { immediate: true })
+watch(canImport, allowed => { if (!allowed) importVisible.value = false })
+watch(canExport, allowed => {
+  if (!allowed) {
+    cancelExport()
+    exportError.value = ''
+  }
+})
 </script>
 
 <style scoped>
+.management-heading { flex-wrap: wrap; }
+.export-error { margin-top: 14px; }
 .policy-cards { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
 .policy-cards li { border: 1px solid var(--management-border); border-radius: 10px; padding: 13px; }
 .policy-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

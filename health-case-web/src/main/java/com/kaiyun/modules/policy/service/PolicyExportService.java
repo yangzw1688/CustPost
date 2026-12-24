@@ -1,5 +1,6 @@
 package com.kaiyun.modules.policy.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.modules.policy.entity.ServicePolicy;
@@ -79,7 +80,7 @@ public class PolicyExportService {
     }
 
     private List<ServicePolicy> records(LambdaQueryWrapper<ServicePolicy> query) {
-        query.orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId).last("LIMIT " + (MAX_ROWS + 1));
+        query.apply(DataScope.current().projects("project_id")).orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId).last("LIMIT " + (MAX_ROWS + 1));
         List<ServicePolicy> records = policies.selectList(query);
         if (records.isEmpty()) throw new BusinessException(404, "没有符合条件的保单");
         if (records.size() > MAX_ROWS) throw new BusinessException(400, "最多导出 10000 条，请缩小筛选范围");

@@ -1,5 +1,6 @@
 package com.kaiyun.modules.policy.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kaiyun.common.exception.BusinessException;
@@ -118,7 +119,8 @@ public class PolicyImportService {
     /** 重新解析文件，在同一事务内保存所有合法保单及其创建日志。 */
     @Transactional
     public int save(MultipartFile file, int sheetNumber, int headerRow, String mapping, String operator, Long projectId) {
-        if (projectId != null) projects.lockActive(projectId);
+        if (projectId == null) DataScope.current().requireAll();
+        else projects.lockActive(projectId);
         Batch batch = parse(file, sheetNumber, headerRow, mapping);
         if (!batch.errors.isEmpty()) throw new BusinessException(400, batch.errors.get(0));
         LocalDateTime now = LocalDateTime.now();
@@ -187,7 +189,7 @@ public class PolicyImportService {
                     .map(number -> number.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
             for (ImportRow row : batch.rows) {
                 if (existing.contains(row.policy.getPolicyNo().toLowerCase(Locale.ROOT))) {
-                    batch.errors.add(rowError(row.number, "保单号已存在"));
+                    batch.errors.add(rowError(row.number, DataScope.current().unrestricted() ? "保单号已存在" : "保单号不可用"));
                 }
             }
         }

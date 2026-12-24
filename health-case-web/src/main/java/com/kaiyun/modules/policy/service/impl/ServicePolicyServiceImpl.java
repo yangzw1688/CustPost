@@ -1,5 +1,6 @@
 package com.kaiyun.modules.policy.service.impl;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.modules.policy.entity.ServicePolicy;
@@ -39,7 +40,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
     public List<ServicePolicy> list() {
 
         return servicePolicyMapper.selectList(
-                new LambdaQueryWrapper<ServicePolicy>()
+                new LambdaQueryWrapper<ServicePolicy>().apply(DataScope.current().projects("project_id"))
                         .orderByDesc(ServicePolicy::getCreateTime, ServicePolicy::getId)
         );
     }
@@ -48,6 +49,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
     @Override
     public AdminListPage<ServicePolicy> page(AdminListQuery query) {
         LambdaQueryWrapper<ServicePolicy> criteria = new LambdaQueryWrapper<ServicePolicy>()
+                .apply(DataScope.current().projects("project_id"))
                 .apply(!query.getPolicyNo().isEmpty(), "LOCATE(LOWER({0}), LOWER(policy_no)) > 0", query.getPolicyNo())
                 .apply(!query.getInsuredName().isEmpty(), "LOCATE(LOWER({0}), LOWER(insured_name)) > 0", query.getInsuredName())
                 .eq(!query.getStatus().isEmpty(), ServicePolicy::getStatus, query.getStatus())
@@ -100,7 +102,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
         if (id == null || id <= 0) throw new BusinessException(400, "保单编号不正确");
 
         ServicePolicy policy =
-                servicePolicyMapper.selectById(id);
+                servicePolicyMapper.selectOne(new LambdaQueryWrapper<ServicePolicy>().eq(ServicePolicy::getId, id).apply(DataScope.current().projects("project_id")));
 
         if (policy == null) {
             throw new BusinessException(404, "保单不存在");
@@ -121,6 +123,7 @@ public class ServicePolicyServiceImpl implements ServicePolicyService {
 
         return servicePolicyOperationLogMapper.selectList(
                 new LambdaQueryWrapper<ServicePolicyOperationLog>()
+                        .apply(DataScope.current().policies("policy_id"))
                         .eq(
                                 ServicePolicyOperationLog::getPolicyId,
                                 policyId

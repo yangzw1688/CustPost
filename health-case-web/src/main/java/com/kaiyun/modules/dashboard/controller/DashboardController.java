@@ -1,5 +1,6 @@
 package com.kaiyun.modules.dashboard.controller;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.web.Result;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.modules.auth.service.AdminPermissionService;
@@ -49,8 +50,8 @@ public class DashboardController {
                         + "COALESCE(SUM(CASE WHEN r.status IN ('PENDING','PROCESSING') AND pr.case_id IS NULL THEN 1 ELSE 0 END),0) AS pending, "
                         + "COALESCE(SUM(CASE WHEN r.status = 'PROCESSING' THEN 1 ELSE 0 END),0) AS processing, "
                         + "COALESCE(SUM(CASE WHEN r.status = 'COMPLETED' THEN 1 ELSE 0 END),0) AS completed, "
-                        + "(SELECT COUNT(*) FROM service_policy) AS policies "
-                        + "FROM service_record r LEFT JOIN case_payment_review pr ON pr.case_id = r.id",
+                        + "(SELECT COUNT(*) FROM service_policy p WHERE " + DataScope.policyFilter() + ") AS policies "
+                        + "FROM service_record r LEFT JOIN case_payment_review pr ON pr.case_id = r.id WHERE " + DataScope.recordFilter(),
                 (row, index) -> new Summary(row.getLong("total"), row.getLong("pending"),
                         row.getLong("processing"), row.getLong("completed"), row.getLong("policies")));
         return Result.success(summary);
@@ -95,7 +96,7 @@ public class DashboardController {
     private NavigableMap<LocalDate, Long> dailyCounts(String timeColumn, String source, Timestamp from, Timestamp until) {
         String date = "DATE(" + timeColumn + ")";
         String upperBound = until == null ? "" : " AND " + timeColumn + " < ?";
-        String sql = "SELECT " + date + ", COUNT(*) " + source + timeColumn + " >= ?" + upperBound + " GROUP BY " + date;
+        String sql = "SELECT " + date + ", COUNT(*) " + source + DataScope.recordFilter() + " AND " + timeColumn + " >= ?" + upperBound + " GROUP BY " + date;
         Object[] parameters = until == null ? new Object[]{from} : new Object[]{from, until};
         return jdbc.query(sql, rows -> {
             NavigableMap<LocalDate, Long> counts = new TreeMap<>();

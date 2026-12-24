@@ -84,7 +84,7 @@ import { useRouter } from 'vue-router'
 import { ArrowLeft, CircleCheck, Close, Document, Loading, Plus, Warning } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { auth } from '@/utils/auth'
-import { MAX_CASE_FILES, MAX_CASE_FILE_SIZE, isPdfAttachment, canUploadCaseFile } from '@shared/files/case-files.mjs'
+import { MAX_CASE_FILES, appendCaseFiles } from '@shared/files/case-files.mjs'
 
 const router = useRouter()
 const form = reactive({ name: '', reporterName: '', policyId: '', caseTitle: '', caseDescription: '' })
@@ -126,18 +126,7 @@ async function loadPolicies() {
 }
 const handleFileChange = event => {
   if (submitting.value || submitted.value) return
-  const selected = Array.from(event.target.files || [])
-  const remaining = MAX_CASE_FILES - images.value.length
-  const issues = []
-  if (selected.length > remaining) issues.push(`本次最多还能添加 ${remaining} 个文件`)
-  for (const file of selected.slice(0, remaining)) {
-    if (!canUploadCaseFile(file)) issues.push(`${file.name} 格式不支持，请选择 PDF、JPG、PNG、GIF 或 WebP`)
-    else if (!file.size || file.size > MAX_CASE_FILE_SIZE) issues.push(`${file.name} 为空或超过 10MB`)
-    else if (!images.value.some(item => item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified)) {
-      images.value.push({ id: `${Date.now()}-${Math.random()}`, file, isPdf: isPdfAttachment(file), url: URL.createObjectURL(file) })
-    }
-  }
-  errorMessage.value = issues.join('；')
+  errorMessage.value = appendCaseFiles(images.value, event.target.files)
   event.target.value = ''
 }
 const deleteImage = index => {
@@ -160,7 +149,6 @@ const submit = async () => {
   if (errorMessage.value) return
   submitting.value = true
   uploadProgress.value = 0
-  // 文件以 multipart 原样提交，后端校验后写入 OBS，表单只保存业务字段。
   // 文件以 multipart 原样提交，后端校验后写入 OBS，表单只保存业务字段。
   const data = new FormData()
   if (!requestId) requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)),

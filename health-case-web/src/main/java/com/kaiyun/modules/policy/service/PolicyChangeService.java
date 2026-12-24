@@ -1,5 +1,6 @@
 package com.kaiyun.modules.policy.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -51,7 +52,7 @@ public class PolicyChangeService {
     @Transactional(readOnly = true)
     public AdminListPage<Change> page(AdminPageQuery query, String status, String submittedBy) {
         List<Object> args = new ArrayList<>();
-        String where = " WHERE 1=1";
+        String where = " WHERE " + DataScope.current().policies("policy_id");
         if (status != null && !status.isEmpty()) {
             if (!Arrays.asList(PENDING, APPROVED, REJECTED).contains(status)) {
                 throw new BusinessException(400, "审核状态不正确");
@@ -75,7 +76,7 @@ public class PolicyChangeService {
     /** 取得当前可编辑字段快照，供页面编辑及提交时核对。 */
     @Transactional(readOnly = true)
     public EditablePolicy editablePolicy(long id) {
-        ServicePolicy policy = policies.selectById(id);
+        ServicePolicy policy = policies.selectOne(new LambdaQueryWrapper<ServicePolicy>().eq(ServicePolicy::getId, id).apply(DataScope.current().projects("project_id")));
         if (policy == null) {
             throw new BusinessException(404, "保单不存在");
         }
@@ -152,7 +153,7 @@ public class PolicyChangeService {
     /** 按保单编号加行锁，串行化同一保单的变更提交和批准操作。 */
     private ServicePolicy lockPolicy(long id) {
         ServicePolicy policy = policies.selectOne(new LambdaQueryWrapper<ServicePolicy>()
-                .eq(ServicePolicy::getId, id).last("FOR UPDATE"));
+                .eq(ServicePolicy::getId, id).apply(DataScope.current().projects("project_id")).last("FOR UPDATE"));
         if (policy == null) {
             throw new BusinessException(404, "保单不存在");
         }
@@ -161,7 +162,7 @@ public class PolicyChangeService {
 
     /** 读取指定待审核申请，已处理的申请返回状态冲突。 */
     private Change requireChange(long id) {
-        List<Change> rows = jdbc.query("SELECT * FROM policy_change_request WHERE id=?", this::readChange, id);
+        List<Change> rows = jdbc.query("SELECT * FROM policy_change_request WHERE id=? AND " + DataScope.current().policies("policy_id"), this::readChange, id);
         if (rows.isEmpty()) {
             throw new BusinessException(404, "变更申请不存在");
         }

@@ -40,7 +40,7 @@ import static com.kaiyun.modules.auth.service.AdminFeature.UI_PUBLISH;
 @Service
 public class AdminPermissionService {
     private static final String GRANT_COLUMNS = "phone, super_admin, policy_transfer, ui_management, "
-            + "dashboard_access, case_access, policy_access, project_access, platform_access, user_access, feature_permissions";
+            + "dashboard_access, case_access, policy_access, project_access, platform_access, user_access, feature_permissions, data_scope";
     private static final String REQUEST_ADMIN = AdminPermissionService.class.getName() + ".grant";
     private static final String VERIFIED_ADMIN = AdminPermissionService.class.getName() + ".verified";
     private static final int MIN_ROOT_PASSWORD_LENGTH = 8;
@@ -102,6 +102,7 @@ public class AdminPermissionService {
             AdminSession admin = (AdminSession) value;
             Account account = find(admin.phone);
             if (account != null && equal(account.passwordHash, admin.marker)) {
+                DataScope.bind(request, account.grant.dataScope);
                 request.setAttribute(REQUEST_ADMIN, account.grant);
                 return account.grant;
             }
@@ -143,6 +144,7 @@ public class AdminPermissionService {
     /** 供超级管理员查看账号列表，将主超级管理员的固定授权置于首位。 */
     public List<Grant> list(HttpServletRequest request) {
         requireRoot(request);
+        DataScope.current().requireAll();
         List<Grant> grants = jdbc.query(
                 "SELECT " + GRANT_COLUMNS + " FROM admin_permission WHERE phone <> ? ORDER BY phone",
                 (row, index) -> readGrant(row), rootPhone);
@@ -157,7 +159,7 @@ public class AdminPermissionService {
     public void grant(HttpServletRequest request, String phone, AdminModules modules, boolean policyTransfer,
             boolean uiManagement,
             String password, boolean superAdmin, boolean createOnly) {
-        grant(request, phone, modules, policyTransfer, uiManagement, password, superAdmin, createOnly, null);
+        grant(request, phone, modules, policyTransfer, uiManagement, password, superAdmin, createOnly, null, null);
     }
 
     /**
@@ -171,15 +173,19 @@ public class AdminPermissionService {
      * @param password 可选的新密码，创建时必填
      * @param superAdmin 是否授予超级管理员角色
      * @param createOnly 是否拒绝更新已有账号
+     * @param dataScope 公司和项目范围，未传时沿用原授权
      * @param requested 明确提交的功能开关，可为空以保留或推导默认权限
      */
     @Transactional
     public void grant(HttpServletRequest request, String phone, AdminModules modules, boolean policyTransfer,
             boolean uiManagement,
-            String password, boolean superAdmin, boolean createOnly, Set<AdminFeature> requested) {
+            String password, boolean superAdmin, boolean createOnly, Set<AdminFeature> requested, String dataScope) {
         Grant operator = requireRoot(request);
+        DataScope.current().requireAll();
         validateTarget(phone);
         Account existing = find(phone, true);
+        if (dataScope == null) dataScope = existing == null ? "" : existing.grant.dataScope;
+        DataScope.validate(dataScope, jdbc);
         if (existing != null && createOnly) {
             throw new BusinessException(409, "该手机号已有管理员账号，请通过列表编辑");
         }
@@ -227,10 +233,10 @@ public class AdminPermissionService {
         if (existing == null) {
             try {
                 jdbc.update("INSERT INTO admin_permission (" + GRANT_COLUMNS + ", password_hash) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         phone, superAdmin, policyTransfer, uiManagement, modules.isDashboard(), modules.isCases(),
                         modules.isPolicy(), modules.isProject(), modules.isPlatform(), modules.isUsers(),
-                        storedFeatures, passwordHash);
+                        storedFeatures, dataScope, passwordHash);
             } catch (DuplicateKeyException error) {
                 throw new BusinessException(409, "该手机号已有管理员账号，请刷新后编辑");
             }
@@ -238,9 +244,9 @@ public class AdminPermissionService {
             jdbc.update(
                     "UPDATE admin_permission SET super_admin = ?, policy_transfer = ?, ui_management = ?, dashboard_access = ?, "
                             + "case_access = ?, policy_access = ?, project_access = ?, platform_access = ?, user_access = ?, "
-                            + "feature_permissions = ?, password_hash = ? WHERE phone = ?",
+                            + "feature_permissions = ?, data_scope = ?, password_hash = ? WHERE phone = ?",
                     superAdmin, policyTransfer, uiManagement, modules.isDashboard(), modules.isCases(),
-                    modules.isPolicy(), modules.isProject(), modules.isPlatform(), modules.isUsers(), storedFeatures,
+                    modules.isPolicy(), modules.isProject(), modules.isPlatform(), modules.isUsers(), storedFeatures, dataScope,
                     passwordHash, phone);
         }
     }
@@ -288,6 +294,7 @@ public class AdminPermissionService {
     @Transactional
     public void revoke(HttpServletRequest request, String phone) {
         Grant operator = requireRoot(request);
+        DataScope.current().requireAll();
         validateTarget(phone);
         Account existing = find(phone, true);
         requireRoleManagement(operator, existing != null && existing.grant.superAdmin);
@@ -338,7 +345,7 @@ public class AdminPermissionService {
             return rootGrant();
         }
         if (row.getBoolean("super_admin")) {
-            return privilegedGrant(phone, false);
+            return privilegedGrant(phone, false, row.getString("data_scope"));
         }
         boolean transfer = row.getBoolean("policy_transfer");
         boolean ui = row.getBoolean("ui_management");
@@ -350,12 +357,12 @@ public class AdminPermissionService {
         String stored = row.getString("feature_permissions");
         if (stored == null) {
             Set<AdminFeature> features = legacyFeatures(modules, transfer, ui);
-            return new Grant(phone, false, false, canTransfer(features), canManageUi(features), modules, features);
+            return new Grant(phone, false, false, canTransfer(features), canManageUi(features), modules, features, row.getString("data_scope"));
         }
         List<String> names = Arrays.asList(stored.split(","));
         Set<AdminFeature> features = effectiveFeatures(modules, Arrays.stream(AdminFeature.values())
                 .filter(feature -> names.contains(feature.name())).collect(Collectors.toSet()));
-        return new Grant(phone, false, false, canTransfer(features), canManageUi(features), modules, features);
+        return new Grant(phone, false, false, canTransfer(features), canManageUi(features), modules, features, row.getString("data_scope"));
     }
 
     /** 由当前功能权限推导旧版保单操作开关。 */
@@ -403,12 +410,12 @@ public class AdminPermissionService {
     }
 
     private Grant rootGrant() {
-        return privilegedGrant(rootPhone, true);
+        return privilegedGrant(rootPhone, true, "ALL");
     }
 
     /** 构造超级管理员的完整授权，并区分主账号和其他超级管理员。 */
-    private Grant privilegedGrant(String phone, boolean primary) {
-        return new Grant(phone, true, primary, true, true, AdminModules.ALL, EnumSet.allOf(AdminFeature.class));
+    private Grant privilegedGrant(String phone, boolean primary, String scope) {
+        return new Grant(phone, true, primary, true, true, AdminModules.ALL, EnumSet.allOf(AdminFeature.class), scope);
     }
 
     private static BusinessException badCredentials() {
@@ -477,6 +484,7 @@ public class AdminPermissionService {
         boolean uiManagement;
         AdminModules modules;
         Set<AdminFeature> features;
+        String dataScope;
     }
 
     @lombok.Value

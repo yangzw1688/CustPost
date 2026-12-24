@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -66,6 +68,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> unsupportedContentType(HttpMediaTypeNotSupportedException exception) {
         return error(415, "请求内容类型不支持");
+    }
+
+    /** 数据库异常消息可能包含原始 SQL 和用户输入，具体错误码见同线程的 [DB] 日志。 */
+    @ExceptionHandler({DataAccessException.class, TransactionException.class, java.sql.SQLException.class})
+    public ResponseEntity<Result<Void>> database(Exception exception) {
+        log.error("API 数据库操作失败，异常类型={}", exception.getClass().getSimpleName());
+        return error(500, "服务暂时不可用，请稍后重试");
     }
 
     /** 记录未预期的异常细节，并向客户端返回统一的 HTTP 500 提示。 */

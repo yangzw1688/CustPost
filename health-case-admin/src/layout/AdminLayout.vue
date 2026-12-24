@@ -62,10 +62,6 @@
             案件列表
           </el-menu-item>
 
-          <el-menu-item v-if="canOpen('/case/query')" index="/case/query">
-            综合查询
-          </el-menu-item>
-
           <el-menu-item v-if="canOpen('/case/maintain')" index="/case/maintain">
             案件维护
           </el-menu-item>
@@ -104,13 +100,9 @@
           <el-menu-item v-if="canOpen('/policy/list')" index="/policy/list">
             保单列表
           </el-menu-item>
-          <el-menu-item v-if="canOpen('/policy/query')" index="/policy/query">保单查询</el-menu-item>
           <el-menu-item v-if="canOpen('/policy/maintain')" index="/policy/maintain">保单维护</el-menu-item>
           <el-menu-item v-if="canOpen('/policy/audit')" index="/policy/audit">保单审核</el-menu-item>
 
-          <el-menu-item v-if="canOpen('/policy/transfer')" index="/policy/transfer">
-            保单导入与导出
-          </el-menu-item>
           <el-menu-item v-if="canOpen('/policy/partner-transfer')" index="/policy/partner-transfer">
             合作保单传递
           </el-menu-item>
@@ -299,7 +291,7 @@
 
 
       <!-- ================= 页面内容 ================= -->
-      <main class="content">
+      <main ref="content" class="content">
 
         <router-view />
 
@@ -360,6 +352,7 @@ export default {
 
   provide() {
     return {
+      listNavigation: { container: () => this.$refs.content, position: null },
       dashboardFilters: this.dashboardFilters,
       refreshAdminTasks: () => this.$refs.adminTasks?.load()
     }

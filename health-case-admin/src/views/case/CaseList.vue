@@ -5,10 +5,10 @@
         <h1>{{ route.meta.title }}</h1>
         <p>{{ description }}</p>
       </div>
-      <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      <ListActions v-model:collapsed="collapsed" :loading="loading" @refresh="load" />
     </header>
 
-    <el-card class="management-surface" shadow="never">
+    <el-card v-show="!collapsed" class="management-surface" shadow="never">
       <el-form class="management-filters" label-position="top" @submit.prevent="search">
         <el-form-item label="病例名称">
           <el-input v-model.trim="form.caseTitle" maxlength="100" clearable placeholder="输入病例名称" />
@@ -32,7 +32,7 @@
             start-placeholder="开始日期" end-placeholder="结束日期" />
         </el-form-item>
         <div class="management-filter-actions">
-          <el-button type="primary" :icon="Search" native-type="submit">查询</el-button>
+          <el-button type="primary" :icon="Search" native-type="submit" :loading="loading">查询</el-button>
           <el-button @click="reset">重置</el-button>
         </div>
       </el-form>
@@ -113,83 +113,46 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Search } from '@element-plus/icons-vue'
 import request from '@/utils/request'
-import { usePagedList } from '@/composables/usePagedList'
+import { useRecordList } from '@/composables/useRecordList'
+import ListActions from '@/components/ListActions.vue'
 import { caseStatuses, caseStatusInfo, formatDateTime, maskPhone } from '@/utils/format'
-import { listQuery, readListFilters, readPage, readText } from '@/utils/list-filters'
 import CaseActions from './components/CaseActions.vue'
 import CaseReviewDialog from './components/CaseReviewDialog.vue'
 import CaseProgressDialog from './components/CaseProgressDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
-const pageSizes = [10, 20, 50, 100]
-const listRoutes = ['CaseList', 'CaseQuery', 'CaseMaintain', 'PayeeReview']
-const caseStates = caseStatuses.map(item => item.value)
 const reviewing = computed(() => Boolean(route.meta.reviewCases))
 const maintaining = computed(() => Boolean(route.meta.editProgress))
 const description = computed(() => ({
   CaseList: '查看提交记录、关联保单和当前处理状态。',
-  CaseQuery: '按病例、患者、联系电话、保单或日期查找案件。',
   CaseMaintain: '更新处理结果，并登记已经完成的线下赔付。',
-  PayeeReview: '审核待处理的报案。审核通过后登记核定赔付金额。'
+  PayeeReview: '审核报案、要求补件或驳回。审核通过时登记核定赔付金额。'
 })[route.name])
 
-const form = reactive({ caseTitle: '', name: '', phone: '', policyNo: '', status: '', dates: undefined })
-const size = ref(10)
-const editing = ref(null)
-let applied = {}
-const { rows, page, total, loading, error, load, cancel, clear } = usePagedList((page, signal) =>
-  request.get('/api/service-record/page', {
-    params: { ...applied, page, size: size.value, reviewPending: reviewing.value, workbench: maintaining.value ? 'maintain' : undefined }, signal
-  }))
-
-function changeQuery({ page, size, ...filters }) {
-  const target = { name: route.name, query: listQuery(filters, page, size) }
-  if (router.resolve(target).fullPath === route.fullPath) return load()
-  return router.push(target)
-}
-
-function search() {
-  return changeQuery({
-    caseTitle: form.caseTitle, name: form.name, phone: form.phone, policyNo: form.policyNo,
-    status: reviewing.value ? '' : form.status, from: form.dates?.[0], to: form.dates?.[1],
-    page: 1, size: size.value
+const { rows, page, total, loading, error, load, form, editing, collapsed, size, pageSizes,
+  search, reset, changePage, changeSize } = useRecordList({
+  routes: ['CaseList', 'CaseMaintain', 'PayeeReview'],
+  fields: { caseTitle: 100, name: 20, phone: 20, policyNo: 80 },
+  statuses: caseStatuses,
+  fetchPage: (params, signal) => request.get('/api/service-record/page', {
+    params: { ...params, reviewPending: reviewing.value, workbench: maintaining.value ? 'maintain' : undefined }, signal
   })
-}
+})
 
-function reset() { return changeQuery({ page: 1, size: size.value }) }
-function changePage(value) { if (value !== page.value) return changeQuery({ ...applied, page: value, size: size.value }) }
-function changeSize(value) { if (value !== size.value) return changeQuery({ ...applied, page: 1, size: value }) }
 function open(row) {
   router.push({ name: 'CaseDetail', params: { id: row.id }, query: { ...route.query, fromPage: route.name } })
 }
 function edit(kind, record) { editing.value = { kind, record } }
 function reloadAfterEdit() { editing.value = null; return load() }
-
-watch(() => [route.name, route.query], ([name, query]) => {
-  cancel()
-  if (!listRoutes.includes(name)) return
-  const { status, from, to } = readListFilters(query, caseStates)
-  applied = {
-    caseTitle: readText(query.caseTitle, 100), name: readText(query.name, 20),
-    phone: readText(query.phone, 20), policyNo: readText(query.policyNo, 80),
-    status: reviewing.value ? '' : status, from, to
-  }
-  Object.assign(form, applied, { dates: from && to ? [from, to] : undefined })
-  page.value = readPage(query.page)
-  const requestedSize = readPage(query.size)
-  size.value = pageSizes.includes(requestedSize) ? requestedSize : 10
-  clear()
-  editing.value = null
-  load()
-}, { immediate: true })
 </script>
 
 <style scoped>
+.management-heading { flex-wrap: wrap; }
 .record-link {
   display: block;
   max-width: 100%;

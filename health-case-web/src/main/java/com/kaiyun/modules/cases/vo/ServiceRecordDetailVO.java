@@ -11,6 +11,8 @@ import java.util.List;
 
 @Data
 public class ServiceRecordDetailVO {
+    private Long supplementId;
+    private List<CaseEvent> events;
 
     /**
      * ==================== 案件基本信息 ====================

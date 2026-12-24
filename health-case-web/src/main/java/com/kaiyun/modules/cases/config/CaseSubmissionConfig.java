@@ -11,11 +11,13 @@ import javax.sql.DataSource;
 
 @Configuration
 public class CaseSubmissionConfig {
-    /** 初始化病例提交幂等记录表及线下赔付审核表。 */
+    /** 初始化病例提交、赔付审核及案件流转表。 */
     @Bean
     @ConditionalOnProperty(name = "app.case-tasks.initialize-schema", matchIfMissing = true)
     public ApplicationRunner initializeCaseSubmission(DataSource dataSource) {
         return args -> new ResourceDatabasePopulator(new ClassPathResource("db/cases/case_submission.sql"),
-                new ClassPathResource("db/cases/case_payment_review.sql")).execute(dataSource);
+                new ClassPathResource("db/cases/case_payment_review.sql"),
+                new ClassPathResource("db/cases/case_event.sql"),
+                new ClassPathResource("db/cases/settlement_batch.sql")).execute(dataSource);
     }
 }

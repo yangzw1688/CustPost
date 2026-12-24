@@ -9,6 +9,8 @@ import java.time.LocalDateTime;
 @Data
 public class SettlementRow {
     private Long caseId;
+    private Long insurerId;
+    private Long projectId;
     private String policyNo;
     private String insurerCode;
     private String insurerName;

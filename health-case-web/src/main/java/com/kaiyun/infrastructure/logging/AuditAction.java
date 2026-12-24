@@ -21,6 +21,7 @@ public enum AuditAction {
     POLICY_PARTNER_EXPORT("POLICY", "保单管理", "生成合作方脱敏保单"),
     POLICY_CHANGE_SUBMIT("POLICY", "保单管理", "提交保单变更"),
     POLICY_CHANGE_REVIEW("POLICY", "保单管理", "审核保单变更"),
+    CASE_NOTE("CASES", "案件管理", "添加内部备注"),
     CASE_PROGRESS("CASES", "案件管理", "更新案件处理进度"),
     CASE_REVIEW("CASES", "案件管理", "审核报案"),
     CASE_PUSH("CASES", "案件管理", "提交赔案推送"),

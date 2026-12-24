@@ -7,7 +7,7 @@
     </el-form-item>
     <el-form-item v-else label="案件状态" required>
       <el-select v-model="status" style="width: 100%">
-        <el-option v-for="option in availableStatuses" :key="option" :label="labels[option] || option" :value="option" />
+        <el-option v-for="option in availableStatuses" :key="option" :label="caseStatusInfo({ ...record, status: option }).label" :value="option" />
       </el-select>
     </el-form-item>
     <el-form-item label="处理结果（用户可见）" :required="needsReason">
@@ -20,11 +20,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 import CaseUpdateDialog from './CaseUpdateDialog.vue'
-import { formatPayout } from '@/utils/format'
+import { caseStatusInfo, formatPayout } from '@/utils/format'
 
 const props = defineProps({ record: { type: Object, required: true }, confirmingPayment: Boolean })
 defineEmits(['close', 'reload'])
-const labels = { PENDING: '待审核', PROCESSING: props.record.reviewDecision === 'APPROVED' ? '待线下赔付' : '处理中', COMPLETED: '已完成', REJECTED: '已驳回', CANCELLED: '已取消' }
 const expectedStatus = props.record.status
 const expectedRemark = props.record.processRemark || ''
 const status = ref(props.confirmingPayment ? 'COMPLETED' : expectedStatus)

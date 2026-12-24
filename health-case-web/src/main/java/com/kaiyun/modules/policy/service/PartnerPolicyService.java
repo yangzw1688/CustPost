@@ -1,5 +1,6 @@
 package com.kaiyun.modules.policy.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.exception.BusinessException;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.common.pagination.AdminPageQuery;
@@ -148,9 +149,9 @@ public class PartnerPolicyService {
     public AdminListPage<PendingBinding> pending(AdminPageQuery query, String keyword) {
         String search = keyword.trim();
         if (search.length() > 80) throw new BusinessException(400, "搜索内容过长");
-        long total = jdbc.queryForObject("SELECT COUNT(*)" + PENDING, Long.class, search, search);
+        long total = jdbc.queryForObject("SELECT COUNT(*)" + PENDING + " AND " + DataScope.current().companies("c.id"), Long.class, search, search);
         int page = query.pageWithin(total);
-        List<PendingBinding> rows = jdbc.query("SELECT refs.company_id,c.name,refs.customer_reference" + PENDING
+        List<PendingBinding> rows = jdbc.query("SELECT refs.company_id,c.name,refs.customer_reference" + PENDING + " AND " + DataScope.current().companies("c.id")
                         + " ORDER BY c.name, refs.company_id, refs.customer_reference LIMIT ? OFFSET ?",
                 (row, index) -> new PendingBinding(row.getLong(1), row.getString(2), row.getString(3)),
                 search, search, query.getSize(), query.offset(page));
@@ -161,7 +162,7 @@ public class PartnerPolicyService {
     public AdminListPage<ReceivedPolicy> received(AdminPageQuery query, String keyword) {
         String search = keyword.trim();
         if (search.length() > 80) throw new BusinessException(400, "搜索内容过长");
-        long total = jdbc.queryForObject("SELECT COUNT(*)" + RECEIVED_FROM + RECEIVED_FILTER, Long.class, search, search, search);
+        long total = jdbc.queryForObject("SELECT COUNT(*)" + RECEIVED_FROM + RECEIVED_FILTER + " AND " + DataScope.policyFilter(), Long.class, search, search, search);
         int page = query.pageWithin(total);
         List<ReceivedPolicy> rows = jdbc.query("SELECT c.name,src.external_policy_id,p.policy_no,p.product_name,pr.name,"
                         + "p.status,src.received_at, CASE WHEN src.applicant_reference IS NULL AND src.insured_reference IS NULL"
@@ -173,7 +174,7 @@ public class PartnerPolicyService {
                         + " AND applicant.customer_reference=src.applicant_reference"
                         + " LEFT JOIN partner_customer_binding insured ON insured.company_id=src.company_id"
                         + " AND insured.customer_reference=src.insured_reference"
-                        + RECEIVED_FILTER + " ORDER BY src.received_at DESC,src.policy_id DESC LIMIT ? OFFSET ?",
+                        + RECEIVED_FILTER + " AND " + DataScope.policyFilter() + " ORDER BY src.received_at DESC,src.policy_id DESC LIMIT ? OFFSET ?",
                 (row, index) -> new ReceivedPolicy(row.getString(1), row.getString(2), row.getString(3), row.getString(4),
                         row.getString(5), row.getString(6), row.getTimestamp(7).toLocalDateTime(), row.getString(8)),
                 search, search, search, query.getSize(), query.offset(page));
@@ -185,6 +186,7 @@ public class PartnerPolicyService {
     public void bind(BindingInput input) {
         if (input.getCompanyId() == null || input.getCompanyId() <= 0) throw new BusinessException(400, "合作方编号不正确");
         long companyId = input.getCompanyId();
+        DataScope.current().requireCompany(companyId);
         String customerReference = reference(input.getCustomerReference());
         String phone = input.getPhone();
         login.validatePhone(phone);

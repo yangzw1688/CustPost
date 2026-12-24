@@ -57,4 +57,5 @@ logging:
   level:
     root: INFO
     com.kaiyun.mapper: WARN
+    com.kaiyun.infrastructure.logging.DatabaseOperationLog: "${DB_OPERATION_LOG_LEVEL:INFO}"
 

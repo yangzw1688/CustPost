@@ -1,6 +1,6 @@
 <template>
   <div class="company-page">
-    <header class="header"><div><h2>{{ id ? '保险公司详情' : '新增保险公司' }}</h2><p>公司资料、对接环境与关联项目集中维护</p></div><div><el-button :disabled="saving" @click="router.push('/project/insurers')">返回保险公司列表</el-button><el-button v-if="id && loaded && !editing && canAccess('INSURER_EDIT')" type="primary" @click="editing = true">编辑资料</el-button><el-button v-if="editing && id" :disabled="saving" @click="cancel">取消修改</el-button><el-button v-if="editing" type="primary" :loading="saving" @click="saveCompany">保存资料</el-button></div></header>
+    <header class="header"><div><h2>{{ id ? '保险公司详情' : '新增保险公司' }}</h2><p>公司资料、对接环境与关联项目集中维护</p></div><div><el-button :disabled="saving" @click="router.push('/project/insurers')">返回保险公司列表</el-button><el-button v-if="id && loaded && !editing && coversCompany(id) && canAccess('INSURER_EDIT')" type="primary" @click="editing = true">编辑资料</el-button><el-button v-if="editing && id" :disabled="saving" @click="cancel">取消修改</el-button><el-button v-if="editing" type="primary" :loading="saving" @click="saveCompany">保存资料</el-button></div></header>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <el-card v-loading="loading" shadow="never">
       <el-form :model="form" label-position="top" :disabled="!editing || saving" class="form-grid">
@@ -16,7 +16,7 @@
     </el-card>
     <el-card v-if="id && loaded" shadow="never">
       <el-tabs>
-        <el-tab-pane v-if="canAccess('INSURER_CONNECTION')" label="对接配置" lazy>
+        <el-tab-pane v-if="coversCompany(id) && canAccess('INSURER_CONNECTION')" label="对接配置" lazy>
           <div class="tools"><el-radio-group v-model="environment" :disabled="connectionEditing || connectionSaving"><el-radio-button value="TEST">测试环境</el-radio-button><el-radio-button value="PROD">生产环境</el-radio-button></el-radio-group><div><el-button v-if="!connectionEditing" @click="connectionEditing = true">编辑对接配置</el-button><el-button v-else :disabled="connectionSaving" @click="resetConnection">取消修改</el-button><el-button v-if="connectionEditing" type="primary" :loading="connectionSaving" @click="saveConnection">保存对接配置</el-button></div></div>
           <el-form :model="connection" label-position="top" :disabled="!connectionEditing || connectionSaving" class="form-grid">
             <el-form-item label="对接状态"><el-select v-model="connection.status"><el-option v-for="(label,key) in connectionStates" :key="key" :label="label" :value="key" /></el-select></el-form-item>
@@ -40,7 +40,7 @@ import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 import { useLatestRequest } from '@/composables/useLatestRequest'
-import { canAccess } from '@/utils/permissions'
+import { canAccess, coversCompany } from '@/utils/permissions'
 import ManagementList from './components/ManagementList.vue'
 import RelatedBusiness from './components/RelatedBusiness.vue'
 import { environments, connectionStates, notifyFailure } from './utils/management'

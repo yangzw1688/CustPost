@@ -14,6 +14,7 @@ import com.kaiyun.modules.cases.dto.CaseReviewInput;
 import com.kaiyun.modules.cases.dto.ServiceRecordSaveDTO;
 import com.kaiyun.modules.cases.entity.ServiceRecordImage;
 import com.kaiyun.modules.cases.service.ServiceRecordService;
+import com.kaiyun.modules.cases.service.CaseHistory;
 import com.kaiyun.modules.cases.vo.AdminServiceRecordListVO;
 import com.kaiyun.modules.cases.vo.CaseAttachmentSummaryVO;
 import com.kaiyun.modules.cases.vo.ClaimPushCaseVO;
@@ -50,8 +51,11 @@ public class ServiceRecordController {
     private final ServiceRecordService serviceRecordService;
     private final LoginService login;
     private final AdminPermissionService admins;
+    private final CaseHistory history;
 
-    public ServiceRecordController(ServiceRecordService serviceRecordService, LoginService login, AdminPermissionService admins) {
+    public ServiceRecordController(ServiceRecordService serviceRecordService, LoginService login, AdminPermissionService admins,
+                                   CaseHistory history) {
+        this.history = history;
         this.serviceRecordService = serviceRecordService;
         this.login = login;
         this.admins = admins;
@@ -69,6 +73,14 @@ public class ServiceRecordController {
     public Result<Long> save(ServiceRecordSaveDTO dto,
             @RequestParam(value = "files", required = false) MultipartFile[] files, HttpServletRequest request) throws Exception {
         return Result.success(serviceRecordService.save(dto, files, login.currentUser(request).get("phone")));
+    }
+
+    /** 登录用户向本人被要求补件的案件追加附件。 */
+    @PostMapping("/{id}/supplement")
+    public Result<Void> supplement(@PathVariable Long id, @RequestParam long supplementId,
+            @RequestParam("files") MultipartFile[] files, HttpServletRequest request) throws Exception {
+        serviceRecordService.supplement(id, supplementId, files, login.currentUser(request).get("phone"));
+        return Result.success();
     }
 
     /** 根据当前用户会话返回其服务记录列表。 */
@@ -141,7 +153,19 @@ public class ServiceRecordController {
     @GetMapping("/manage/{id}")
     public Result<ServiceRecordDetailVO> manageDetail(@PathVariable Long id, HttpServletRequest request) {
         admins.requireAnyFeature(request, CASE_VIEW, CASE_MAINTAIN, CASE_REVIEW, CASE_PAY, CASE_PAID, CASE_PUSH, CASE_IMAGES);
-        return Result.success(serviceRecordService.getDetail(id, null, admins.hasFeature(request, CASE_IMAGES)));
+        ServiceRecordDetailVO detail = serviceRecordService.getDetail(id, null, admins.hasFeature(request, CASE_IMAGES));
+        detail.setEvents(history.list(id, admins.hasFeature(request, CASE_MAINTAIN) || admins.hasFeature(request, CASE_REVIEW)));
+        return Result.success(detail);
+    }
+
+    /** 仅审核和维护人员可以追加内部备注，审计日志中仅记录案件编号。 */
+    @PostMapping("/manage/{id}/notes")
+    @Audited(AuditAction.CASE_NOTE)
+    public Result<Void> note(@PathVariable Long id, @RequestParam String remark, HttpServletRequest request) {
+        admins.requireAnyFeature(request, CASE_MAINTAIN, CASE_REVIEW);
+        PlatformOperationLog.result(request, "案件/" + id, null, null);
+        history.note(id, admins.requireAdmin(request).getPhone(), remark);
+        return Result.success();
     }
 
     /** 校验维护或赔付确认权限后保存案件进度。确认赔付与普通进度维护分别授权。 */
@@ -156,7 +180,7 @@ public class ServiceRecordController {
         return Result.success();
     }
 
-    /** 完成领款人审核，按审核决定登记赔付金额或驳回意见，并更新案件状态。 */
+    /** 登记赔付金额、驳回意见或补件要求。要求补件时保留后续审核机会。 */
     @PutMapping("/manage/{id}/review")
     @Audited(AuditAction.CASE_REVIEW)
     @RequiresFeature(CASE_REVIEW)
@@ -165,7 +189,8 @@ public class ServiceRecordController {
         String operator = admins.requireAdmin(request).getPhone();
         PlatformOperationLog.result(request, "案件/" + id, null, null);
         serviceRecordService.review(id, input, operator);
-        PlatformOperationLog.details(request, "APPROVED".equals(input.getDecision()) ? "审核通过，待线下赔付" : "审核驳回");
+        String outcome = "APPROVED".equals(input.getDecision()) ? "审核通过，待线下赔付" : "审核驳回";
+        PlatformOperationLog.details(request, "SUPPLEMENT".equals(input.getDecision()) ? "要求补充材料" : outcome);
         return Result.success();
     }
 }

@@ -1,5 +1,6 @@
 export const caseStatuses = [
-  { value: 'PENDING', label: '待处理', type: 'warning' },
+  { value: 'PENDING', label: '待审核', type: 'warning' },
+  { value: 'SUPPLEMENT', label: '待补充材料', type: 'warning' },
   { value: 'PROCESSING', label: '处理中', type: 'primary' },
   { value: 'COMPLETED', label: '已完成', type: 'success' },
   { value: 'CANCELLED', label: '已取消', type: 'info' },

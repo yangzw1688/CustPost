@@ -4,6 +4,7 @@ import lombok.Data;
 
 @Data
 public class CaseReviewInput {
+    private Long supplementId;
     private String expectedStatus;
     private String expectedRemark;
     private String decision;

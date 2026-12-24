@@ -33,6 +33,9 @@ public interface ServiceRecordService {
             String loginPhone
     ) throws Exception;
 
+    /** 为本人当前一轮补件追加资料，提交成功后重新进入待审核。 */
+    void supplement(Long id, long supplementId, MultipartFile[] files, String phone) throws Exception;
+
     /** 按当前用户手机号查询其服务记录，按创建时间倒序返回。 */
     List<ServiceRecordListVO> serviceRecordlist(String phone);
 

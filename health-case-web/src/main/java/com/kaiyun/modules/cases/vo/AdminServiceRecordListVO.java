@@ -6,6 +6,7 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class AdminServiceRecordListVO extends ServiceRecordListVO {
+    private Long supplementId;
     private String insuredName;
     private String insuredPhone;
     private String policyNo;

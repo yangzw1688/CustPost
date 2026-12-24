@@ -1,9 +1,11 @@
 package com.kaiyun.modules.cases.service;
 
+import com.kaiyun.modules.auth.service.DataScope;
 import com.kaiyun.common.pagination.AdminListPage;
 import com.kaiyun.modules.cases.dto.SettlementQuery;
 import com.kaiyun.modules.cases.mapper.ServiceRecordMapper;
 import com.kaiyun.modules.cases.vo.SettlementRow;
+import com.kaiyun.modules.cases.vo.SettlementBatch;
 import lombok.Value;
 import org.apache.ibatis.cursor.Cursor;
 import org.apache.poi.ss.SpreadsheetVersion;
@@ -39,7 +41,8 @@ public class SettlementExportService {
     /** 列出可用于历史账单筛选的保险公司与项目，包含无项目的保险公司。 */
     public List<ProjectOption> options() {
         return jdbc.query("SELECT c.id,c.name,p.id,p.name FROM insurance_company c"
-                        + " LEFT JOIN service_project p ON p.insurer_id=c.id ORDER BY c.name,c.id,p.name,p.id",
+                        + " LEFT JOIN service_project p ON p.insurer_id=c.id WHERE " + DataScope.current().companies("c.id")
+                        + " OR " + DataScope.current().projects("p.id") + " ORDER BY c.name,c.id,p.name,p.id",
                 (row, index) -> new ProjectOption(row.getLong(1), row.getString(2), row.getObject(3, Long.class), row.getString(4)));
     }
 
@@ -62,6 +65,13 @@ public class SettlementExportService {
     @Transactional(readOnly = true)
     public Export export(SettlementQuery query) throws IOException {
         query.validate();
+        try (Cursor<SettlementRow> rows = records.selectSettlementRows(query)) {
+            return write(query, rows, null);
+        }
+    }
+
+    /** 实时导出与历史批次共用相同的列、金额精度及汇总口径。 */
+    Export write(SettlementQuery query, Iterable<SettlementRow> rows, String batchNo) throws IOException {
         LocalDate from = query.getFrom();
         LocalDate to = query.getTo();
 
@@ -76,24 +86,22 @@ public class SettlementExportService {
             int detailRow = 1;
             long count = 0;
             BigDecimal total = BigDecimal.ZERO;
-            try (Cursor<SettlementRow> rows = records.selectSettlementRows(query)) {
-                for (SettlementRow item : rows) {
-                    if (detailRow == SpreadsheetVersion.EXCEL2007.getMaxRows()) {
-                        detail = newDetailSheet(workbook);
-                        detailRow = 1;
-                    }
-                    Row row = detail.createRow(detailRow++);
-                    row.createCell(0).setCellValue(item.getCaseId().toString());
-                    row.createCell(1).setCellValue(item.getPolicyNo());
-                    row.createCell(2).setCellValue(item.getInsurerCode());
-                    row.createCell(3).setCellValue(item.getInsurerName());
-                    row.createCell(4).setCellValue(item.getProjectCode());
-                    row.createCell(5).setCellValue(item.getProjectName());
-                    row.createCell(6).setCellValue(DATE_TIME.format(item.getPaymentConfirmedAt()));
-                    setAmount(row.createCell(7), item.getPayoutAmount(), money);
-                    total = total.add(item.getPayoutAmount());
-                    count++;
+            for (SettlementRow item : rows) {
+                if (detailRow == SpreadsheetVersion.EXCEL2007.getMaxRows()) {
+                    detail = newDetailSheet(workbook);
+                    detailRow = 1;
                 }
+                Row row = detail.createRow(detailRow++);
+                row.createCell(0).setCellValue(item.getCaseId().toString());
+                row.createCell(1).setCellValue(item.getPolicyNo());
+                row.createCell(2).setCellValue(item.getInsurerCode());
+                row.createCell(3).setCellValue(item.getInsurerName());
+                row.createCell(4).setCellValue(item.getProjectCode());
+                row.createCell(5).setCellValue(item.getProjectName());
+                row.createCell(6).setCellValue(DATE_TIME.format(item.getPaymentConfirmedAt()));
+                setAmount(row.createCell(7), item.getPayoutAmount(), money);
+                total = total.add(item.getPayoutAmount());
+                count++;
             }
             summaryText(summary, 0, "日期口径", "线下赔付确认时间");
             summaryText(summary, 1, "开始日期", from.toString());
@@ -106,8 +114,39 @@ public class SettlementExportService {
             Row totalRow = summary.createRow(6);
             totalRow.createCell(0).setCellValue("赔付金额合计（元）");
             setAmount(totalRow.createCell(1), total, money);
+            if (batchNo != null) summaryText(summary, 7, "结算批次", batchNo);
             workbook.write(output);
             return new Export(output.toByteArray(), count);
+        }
+    }
+
+    /** 导出当前核对轮次，保留空金额与零金额的区别。 */
+    byte[] writeDifferences(SettlementBatch batch) throws IOException {
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(100); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("差异明细");
+            CellStyle money = workbook.createCellStyle();
+            money.setDataFormat(workbook.createDataFormat().getFormat("#,##0.00"));
+            String[] headers = {"批次号", CASE_ID_HEADER, "差异类型", "系统金额", "合作方金额", "处理备注", "处理人", "处理时间"};
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                sheet.setColumnWidth(i, (i == 0 || i == 5 ? 36 : 22) * 256);
+                header.createCell(i).setCellValue(headers[i]);
+            }
+            int index = 1;
+            for (SettlementBatch.Difference diff : batch.getDifferences()) {
+                Row row = sheet.createRow(index++);
+                row.createCell(0).setCellValue(batch.getBatchNo());
+                row.createCell(1).setCellValue(diff.getCaseId());
+                row.createCell(2).setCellValue("ONLY_SYSTEM".equals(diff.getDifferenceType()) ? "仅系统有记录"
+                        : "ONLY_PARTNER".equals(diff.getDifferenceType()) ? "仅合作方有记录" : "金额不一致");
+                if (diff.getSystemAmount() != null) setAmount(row.createCell(3), diff.getSystemAmount(), money);
+                if (diff.getPartnerAmount() != null) setAmount(row.createCell(4), diff.getPartnerAmount(), money);
+                row.createCell(5).setCellValue(diff.getResolution());
+                row.createCell(6).setCellValue(diff.getResolvedBy());
+                if (diff.getResolvedAt() != null) row.createCell(7).setCellValue(DATE_TIME.format(diff.getResolvedAt()));
+            }
+            workbook.write(output);
+            return output.toByteArray();
         }
     }
 

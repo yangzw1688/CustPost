@@ -31,7 +31,7 @@ import static com.kaiyun.modules.cases.service.SettlementExportService.PAYOUT_HE
 
 @Service
 public class SettlementReconciliationService {
-    private static final int MAX_ROWS = 10_000;
+    static final int MAX_ROWS = 10_000;
     private static final Pattern CASE_ID = Pattern.compile("[1-9][0-9]{0,18}");
     private static final Pattern AMOUNT = Pattern.compile("(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\\.[0-9]{1,2})?");
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
@@ -46,6 +46,13 @@ public class SettlementReconciliationService {
     @Transactional(readOnly = true)
     public Reconciliation reconcile(SettlementQuery query, MultipartFile file) throws IOException {
         query.validate();
+        try (Cursor<SettlementRow> rows = records.selectSettlementRows(query)) {
+            return compare(rows, file);
+        }
+    }
+
+    /** 批次只核对创建时留存的系统明细，避免重新查询产生金额漂移。 */
+    Reconciliation compare(Iterable<SettlementRow> rows, MultipartFile file) throws IOException {
         Map<String, BigDecimal> partner = ExcelWorkbookReader.read(file, SettlementReconciliationService::readAmounts);
         BigDecimal partnerTotal = partner.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         int partnerCount = partner.size();
@@ -53,21 +60,19 @@ public class SettlementReconciliationService {
         int systemCount = 0;
         int matched = 0;
         List<Difference> differences = new ArrayList<>();
-        try (Cursor<SettlementRow> rows = records.selectSettlementRows(query)) {
-            for (SettlementRow row : rows) {
-                if (++systemCount > MAX_ROWS) {
-                    throw new BusinessException(400, "系统账单超过 10000 笔，请缩小日期或项目范围");
-                }
-                String caseId = row.getCaseId().toString();
-                BigDecimal system = row.getPayoutAmount();
-                systemTotal = systemTotal.add(system);
-                BigDecimal other = partner.remove(caseId);
-                if (other == null) differences.add(new Difference(caseId, system, null, DifferenceType.ONLY_SYSTEM));
-                else if (system.compareTo(other) != 0) {
-                    differences.add(new Difference(caseId, system, other, DifferenceType.AMOUNT_MISMATCH));
-                } else {
-                    matched++;
-                }
+        for (SettlementRow row : rows) {
+            if (++systemCount > MAX_ROWS) {
+                throw new BusinessException(400, "系统账单超过 10000 笔，请缩小日期或项目范围");
+            }
+            String caseId = row.getCaseId().toString();
+            BigDecimal system = row.getPayoutAmount();
+            systemTotal = systemTotal.add(system);
+            BigDecimal other = partner.remove(caseId);
+            if (other == null) differences.add(new Difference(caseId, system, null, DifferenceType.ONLY_SYSTEM));
+            else if (system.compareTo(other) != 0) {
+                differences.add(new Difference(caseId, system, other, DifferenceType.AMOUNT_MISMATCH));
+            } else {
+                matched++;
             }
         }
         partner.forEach((id, amount) -> differences.add(new Difference(id, null, amount, DifferenceType.ONLY_PARTNER)));

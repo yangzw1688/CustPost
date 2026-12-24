@@ -1,11 +1,11 @@
 package com.kaiyun.modules.auth.service;
 
 import com.kaiyun.common.exception.BusinessException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.kaiyun.infrastructure.logging.DatabaseOperationLog;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -23,7 +23,6 @@ import java.util.UUID;
 
 @Service
 public class SmsVerificationService {
-    private static final Logger log = LoggerFactory.getLogger(SmsVerificationService.class);
     private static final String KEY_PREFIX = "health-case:sms:{login}:";
     private static final int COOLDOWN_SECONDS = 60;
     private static final int CODE_LIFETIME_SECONDS = 300;
@@ -97,13 +96,20 @@ public class SmsVerificationService {
 
     /** 执行短信流程的 Redis 脚本，并将存储异常转换成服务不可用提示。 */
     private long execute(DefaultRedisScript<Long> script, List<String> keys, String... arguments) {
+        String operation = script == RESERVE ? "SMS_RESERVE" : script == ACTIVATE ? "SMS_ACTIVATE" : "SMS_VERIFY";
+        long start = System.nanoTime();
         try {
             Long result = redis.execute(script, keys, (Object[]) arguments);
-            if (result != null) return result;
+            if (result == null) throw new DataRetrievalFailureException("Redis returned no script result");
+            DatabaseOperationLog.redis(operation, start, null);
+            return result;
         } catch (DataAccessException failure) {
-            log.warn("SMS Redis operation failed, type={}", failure.getClass().getSimpleName());
+            DatabaseOperationLog.redis(operation, start, failure);
+            throw new BusinessException(503, "短信验证码服务暂时不可用，请稍后重试");
+        } catch (RuntimeException failure) {
+            DatabaseOperationLog.redis(operation, start, failure);
+            throw failure;
         }
-        throw new BusinessException(503, "短信验证码服务暂时不可用，请稍后重试");
     }
 
     /** 从应用资源中载入返回整数状态的短信 Lua 脚本。 */

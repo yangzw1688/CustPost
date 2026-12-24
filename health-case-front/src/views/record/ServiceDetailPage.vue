@@ -24,6 +24,8 @@
           </li>
         </ol>
       </section>
+      <SupplementForm v-if="detail.status === 'SUPPLEMENT'" :key="detail.supplementId" :record="detail"
+        @submitted="loadDetail(false)" />
       <section class="section-card">
         <div class="section-heading"><span class="section-icon"><el-icon><Tickets /></el-icon></span><h2>服务信息</h2></div>
         <dl class="info-grid"><div><dt>服务编号</dt><dd>{{ detail.id || '—' }}</dd></div><div><dt>提交时间</dt><dd>{{ detail.createTime || '—' }}</dd></div><div><dt>更新时间</dt><dd>{{ detail.updateTime || '—' }}</dd></div></dl>
@@ -63,7 +65,7 @@
           <button type="button" class="pdf-refresh" :disabled="refreshing" @click="loadDetail(false)">重新获取 PDF 链接</button>
         </div>
       </section>
-      <section v-if="detail.processRemark" class="section-card result-card"><div class="section-heading"><span class="section-icon"><el-icon><CircleCheck /></el-icon></span><h2>处理结果</h2></div><p class="remark">{{ detail.processRemark }}</p></section>
+      <section v-if="detail.processRemark && detail.status !== 'SUPPLEMENT'" class="section-card result-card"><div class="section-heading"><span class="section-icon"><el-icon><CircleCheck /></el-icon></span><h2>处理结果</h2></div><p class="remark">{{ detail.processRemark }}</p></section>
       <p class="footer-note">最近更新 {{ detail.updateTime || detail.createTime || '—' }}<br />处理状态以当前服务记录为准。</p>
     </div>
   </main>
@@ -74,6 +76,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Check, CircleCheck, CircleClose, Clock, Document, Loading, Minus, Picture, Refresh, Setting, Tickets, User } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import SupplementForm from './SupplementForm.vue'
 import { isPdfAttachment } from '@shared/files/case-files.mjs'
 
 const route = useRoute()
@@ -87,6 +90,7 @@ let controller
 const progressSteps = [{ status: 'PENDING', title: '审核中' }, { status: 'PROCESSING', title: '处理中' }, { status: 'COMPLETED', title: '已完成' }]
 const progressIndex = computed(() => progressSteps.findIndex(step => step.status === detail.value?.status))
 const statuses = {
+  SUPPLEMENT: { text: '待补充材料', description: '请按下方要求上传资料，提交后将重新审核。', icon: Document },
   PENDING: { text: '资料审核中', description: '您的资料已提交，我们会在审核后更新处理进度。', icon: Clock },
   PROCESSING: { text: '服务处理中', description: '工作人员正在处理您的服务，请留意后续进度。', icon: Setting },
   COMPLETED: { text: '服务已完成', description: '本次服务已处理完成，感谢您的耐心等待。', icon: CircleCheck },
@@ -156,7 +160,7 @@ onBeforeUnmount(() => controller?.abort())
 .status-heading { display: flex; flex-direction: column; align-items: center; }
 .status-icon { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; color: var(--hc-primary, #1677ff); background: #edf5ff; font-size: 30px; margin-bottom: 12px; }
 .status-title { margin: 0; font-size: 19px; line-height: 1.5; font-weight: 600; }
-.status-PENDING { background: #fff7e6; color: #d49b2a; }
+.status-PENDING, .status-SUPPLEMENT { background: #fff7e6; color: #d49b2a; }
 .status-COMPLETED { background: #f0f9eb; color: #67a943; }
 .status-REJECTED { background: #fff1f0; color: #de6a61; }
 .status-CANCELLED { background: #f2f4f7; color: #98a1af; }
